@@ -1596,8 +1596,23 @@ def obter_cons_efetivo(recarregar: bool = False, session_id: Optional[str] = Non
         df_trab = df_base
 
     if novos_sim:
-        partes = [df_trab] + novos_sim
-        return pd.concat(partes, ignore_index=True)
+        df_out = pd.concat([df_trab] + novos_sim, ignore_index=True)
+        # Itens simulados nascem sem família; herda do mapa Item->Familia da base
+        # para que o filtro por família não os exclua.
+        try:
+            if "Familia" in df_base.columns and "Item" in df_base.columns:
+                fam_base = df_base["Familia"].fillna("").astype(str).str.strip()
+                mapa_fam = (
+                    pd.Series(fam_base.values, index=df_base["Item"].values)[fam_base.values != ""]
+                )
+                mapa_fam = mapa_fam[~mapa_fam.index.duplicated(keep="first")]
+                fam_out = df_out["Familia"].fillna("").astype(str).str.strip()
+                vazia = (fam_out == "") & (df_out.get("simulado", False) == True)  # noqa: E712
+                if vazia.any():
+                    df_out.loc[vazia, "Familia"] = df_out.loc[vazia, "Item"].map(mapa_fam).fillna("")
+        except Exception:
+            pass
+        return df_out
 
     return df_trab
 
