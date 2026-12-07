@@ -26,6 +26,7 @@ const MatrizFaltasProduzidos = lazy(() =>
 const ResumoFaltantes = lazy(() => import("./screens/ResumoFaltantes"));
 const ResumoPedido = lazy(() => import("./screens/ResumoPedido"));
 const DetalhamentoInsumos = lazy(() => import("./screens/DetalhamentoInsumos"));
+const ManutencaoOrdens = lazy(() => import("./screens/ManutencaoOrdens"));
 const SimuladorModal = lazy(() => import("./components/SimuladorModal"));
 const ModalFiltroFabricaLocal = lazy(() =>
   import("./components/ModalFiltroFabricaLocal")
@@ -42,6 +43,23 @@ const TITULOS_TELA = {
   faltantes: "Itens Faltantes",
   resumo: "Resumo do Pedido",
   detalhes: "Detalhamento de Insumos",
+  manutencao: "Manutenção de Ordens",
+};
+
+const MANUT_FILTROS_INICIAIS = {
+  local_producao: null,
+  todos_locais: false,
+  status: "todos",
+  apenas_atrasadas: false,
+  apenas_desdobramento: false,
+  apenas_prazo_pendente: false,
+  filtro_2030: "todos",
+  origem_ancora: "todos",
+  busca: "",
+  tipo_data: "entrega_atual",
+  data_inicio: "",
+  data_fim: "",
+  ordenar_por: "impacto",
 };
 
 function CarregandoTela() {
@@ -73,9 +91,11 @@ export default function VerEstoque() {
   const loadingMoreRef = useRef(false);
   const faltantesAbortRef = useRef(null);
   const faltantesReqRef = useRef(0);
+  const manutAbortRef = useRef(null);
+  const manutReqRef = useRef(0);
 
   // Navegação da Área Principal
-  // 'disponibilidade' | 'matriz' | 'resumo' | 'detalhes' | 'faltantes'
+  // 'disponibilidade' | 'matriz' | 'resumo' | 'detalhes' | 'faltantes' | 'manutencao'
   const [telaAtiva, setTelaAtiva] = useState("disponibilidade");
 
   // Layout Sidebar Desktop + Drawer Mobile + Toast
@@ -126,6 +146,7 @@ export default function VerEstoque() {
   const [divisaoFabricas, setDivisaoFabricas] = useState(null);
   const [modalFiltroLocalAberto, setModalFiltroLocalAberto] = useState(false);
   const [modalLocalMontado, setModalLocalMontado] = useState(false);
+  const [modalLocalAlvo, setModalLocalAlvo] = useState("principal"); // 'principal' | 'manutencao'
   const [modalFiltroFamiliaAberto, setModalFiltroFamiliaAberto] = useState(false);
   const [modalFamiliaMontado, setModalFamiliaMontado] = useState(false);
   const [familiasComponentes3, setFamiliasComponentes3] = useState([]);
@@ -246,6 +267,34 @@ export default function VerEstoque() {
   const [erroMatriz, setErroMatriz] = useState("");
   const [gruposExpandidos, setGruposExpandidos] = useState({});
 
+  // Tela de Manutenção de Ordens (Fábricas de Componentes)
+  const [manutFiltros, setManutFiltros] = useState(MANUT_FILTROS_INICIAIS);
+  const debouncedManutBusca = useDebounce(manutFiltros.busca, 350);
+  const [manutItens, setManutItens] = useState([]);
+  const [manutTotalRegistros, setManutTotalRegistros] = useState(0);
+  const [manutPage, setManutPage] = useState(0);
+  const manutPageSize = 50;
+  const [manutMetricas, setManutMetricas] = useState({
+    total_avaliadas: 0,
+    total_em_atraso: 0,
+    total_pode_postergar: 0,
+    total_atrasadas_postergaveis: 0,
+    total_criticas: 0,
+    total_manter: 0,
+    total_sem_demanda: 0,
+    total_prioridade_2030: 0,
+    total_desdobramento: 0,
+    total_prazo_pendente: 0,
+  });
+  const [manutDataReferencia, setManutDataReferencia] = useState("");
+  const [manutLocaisDisponiveis, setManutLocaisDisponiveis] = useState([]);
+  const [manutLocaisPadrao, setManutLocaisPadrao] = useState([]);
+  const [manutDivisaoFabricas, setManutDivisaoFabricas] = useState(null);
+  const [manutCarregando, setManutCarregando] = useState(false);
+  const [manutCarregandoMais, setManutCarregandoMais] = useState(false);
+  const [manutErro, setManutErro] = useState("");
+  const [manutExportando, setManutExportando] = useState(false);
+
   // Fecha menu de coluna ao clicar fora
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -263,6 +312,7 @@ export default function VerEstoque() {
       resetAbortRef.current?.abort();
       appendAbortRef.current?.abort();
       faltantesAbortRef.current?.abort();
+      manutAbortRef.current?.abort();
     };
   }, []);
 
@@ -1004,8 +1054,138 @@ export default function VerEstoque() {
     Object.values(colFiltros).some((v) => Boolean(v && v.trim()));
 
   const handleAbrirModalFiltroLocal = () => {
+    setModalLocalAlvo("principal");
     setModalLocalMontado(true);
     setModalFiltroLocalAberto(true);
+  };
+
+  const handleAbrirModalFiltroLocalManut = () => {
+    setModalLocalAlvo("manutencao");
+    setModalLocalMontado(true);
+    setModalFiltroLocalAberto(true);
+  };
+
+  // --- Ações da Tela de Manutenção de Ordens ---
+  const carregarManutencaoOrdens = useCallback(
+    async (isReset = true, paginaDestino = 0, recarregarCache = false) => {
+      let controller = null;
+      let seq = 0;
+
+      if (isReset) {
+        manutAbortRef.current?.abort();
+        controller = new AbortController();
+        manutAbortRef.current = controller;
+        seq = ++manutReqRef.current;
+        setManutCarregando(true);
+        setManutCarregandoMais(false);
+        setManutErro("");
+      } else {
+        controller = new AbortController();
+        manutAbortRef.current = controller;
+        seq = manutReqRef.current;
+        setManutCarregandoMais(true);
+      }
+
+      try {
+        const res = await apiCall(
+          "obter_manutencao_ordens",
+          {
+            filtros: {
+              ...manutFiltros,
+              busca: recarregarCache ? manutFiltros.busca : debouncedManutBusca,
+            },
+            page: paginaDestino,
+            page_size: manutPageSize,
+            recarregar: Boolean(recarregarCache),
+          },
+          { signal: controller.signal }
+        );
+        if (seq !== manutReqRef.current) return;
+        if (res && res.erro) throw new Error(res.erro);
+
+        const novos = res.itens || [];
+        if (isReset) {
+          setManutItens(novos);
+          setManutPage(0);
+        } else {
+          setManutItens((prev) => [...prev, ...novos]);
+          setManutPage(paginaDestino);
+        }
+
+        setManutTotalRegistros(res.total_registros || 0);
+        if (res.metricas) setManutMetricas(res.metricas);
+        if (res.data_referencia) setManutDataReferencia(res.data_referencia);
+        if (Array.isArray(res.locais_disponiveis)) {
+          setManutLocaisDisponiveis(res.locais_disponiveis);
+        }
+        if (Array.isArray(res.locais_padrao_componentes)) {
+          setManutLocaisPadrao(res.locais_padrao_componentes);
+        }
+        if (res.divisao_fabricas) setManutDivisaoFabricas(res.divisao_fabricas);
+        if (res.data_carga) setDataCarga(res.data_carga);
+        if (res.snapshot) setSnapshotNome(res.snapshot);
+        if (res.session_id) setSessionId(res.session_id);
+      } catch (e) {
+        if (e?.name === "AbortError" || controller.signal.aborted) return;
+        if (seq !== manutReqRef.current) return;
+        const msg = e?.message || "Erro ao carregar manutenção de ordens.";
+        setManutErro(msg);
+        mostrarToast("Erro na Manutenção de Ordens: " + msg, "error");
+      } finally {
+        if (seq === manutReqRef.current) {
+          if (isReset) setManutCarregando(false);
+          else setManutCarregandoMais(false);
+        }
+      }
+    },
+    [manutFiltros, debouncedManutBusca, manutPageSize, mostrarToast]
+  );
+
+  useEffect(() => {
+    if (telaAtiva === "manutencao") {
+      carregarManutencaoOrdens(true, 0, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    telaAtiva,
+    manutFiltros.local_producao,
+    manutFiltros.todos_locais,
+    manutFiltros.status,
+    manutFiltros.apenas_atrasadas,
+    manutFiltros.apenas_desdobramento,
+    manutFiltros.apenas_prazo_pendente,
+    manutFiltros.filtro_2030,
+    manutFiltros.origem_ancora,
+    debouncedManutBusca,
+    manutFiltros.tipo_data,
+    manutFiltros.data_inicio,
+    manutFiltros.data_fim,
+    manutFiltros.ordenar_por,
+  ]);
+
+  const handleExportarManutencao = async () => {
+    try {
+      setManutExportando(true);
+      const res = await apiCall("exportar_manutencao_ordens_excel", {
+        filtros: {
+          ...manutFiltros,
+          busca: debouncedManutBusca,
+        },
+      });
+      if (res && res.erro) throw new Error(res.erro);
+      if (res.url) {
+        const a = document.createElement("a");
+        a.href = res.url;
+        a.download = res.nome || "manutencao_ordens.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    } catch (e) {
+      mostrarToast("Erro ao exportar Manutenção de Ordens: " + e.message, "error");
+    } finally {
+      setManutExportando(false);
+    }
   };
 
   const handleAbrirModalFiltroFamilia = async () => {
@@ -1062,6 +1242,8 @@ export default function VerEstoque() {
     await carregarDados(true, 0, true);
     if (telaAtiva === "faltantes") {
       await carregarFaltantes(false);
+    } else if (telaAtiva === "manutencao") {
+      await carregarManutencaoOrdens(true, 0, true);
     } else if (telaAtiva === "detalhes" && itemSelecionado) {
       await carregarDetalhes(itemSelecionado);
     } else if (
@@ -1086,9 +1268,17 @@ export default function VerEstoque() {
         onAbrirSimulador={abrirModalSimulador}
         onLimparSimulacao={handleLimparSimulacao}
         onRecarregar={handleRecarregarGlobal}
-        onExportarExcel={handleExportarExcel}
-        loading={loading}
-        exportando={exportando}
+        onExportarExcel={
+          telaAtiva === "manutencao"
+            ? handleExportarManutencao
+            : telaAtiva === "faltantes"
+            ? handleExportarFaltantes
+            : telaAtiva === "matriz"
+            ? handleExportarMatrizExcel
+            : handleExportarExcel
+        }
+        loading={loading || manutCarregando}
+        exportando={exportando || manutExportando}
         sessionId={sessionId}
         dataCarregamento={dataCarga}
         dataOc={dataOc}
@@ -1305,6 +1495,30 @@ export default function VerEstoque() {
               onVoltar={() => setTelaAtiva("disponibilidade")}
             />
           )}
+
+          {telaAtiva === "manutencao" && (
+            <ManutencaoOrdens
+              itens={manutItens}
+              totalRegistros={manutTotalRegistros}
+              page={manutPage}
+              pageSize={manutPageSize}
+              metricas={manutMetricas}
+              dataReferencia={manutDataReferencia}
+              locaisPadrao={manutLocaisPadrao}
+              filtros={manutFiltros}
+              setFiltros={setManutFiltros}
+              onLimparFiltros={() => setManutFiltros(MANUT_FILTROS_INICIAIS)}
+              carregando={manutCarregando}
+              carregandoMais={manutCarregandoMais}
+              erro={manutErro}
+              exportando={manutExportando}
+              onRecarregar={() => carregarManutencaoOrdens(true, 0, true)}
+              onExportar={handleExportarManutencao}
+              onCarregarMais={() => carregarManutencaoOrdens(false, manutPage + 1, false)}
+              onAbrirModalFiltroLocal={handleAbrirModalFiltroLocalManut}
+              mostrarToast={mostrarToast}
+            />
+          )}
         </Suspense>
       </div>
 
@@ -1351,10 +1565,32 @@ export default function VerEstoque() {
           <ModalFiltroFabricaLocal
             aberto={modalFiltroLocalAberto}
             onFechar={() => setModalFiltroLocalAberto(false)}
-            locaisDisponiveis={locaisProducao}
-            divisaoFabricas={divisaoFabricas}
-            locaisSelecionados={filtroLocal}
-            onAplicar={(novosLocais) => setFiltroLocal(novosLocais)}
+            locaisDisponiveis={
+              modalLocalAlvo === "manutencao" ? manutLocaisDisponiveis : locaisProducao
+            }
+            divisaoFabricas={
+              modalLocalAlvo === "manutencao"
+                ? manutDivisaoFabricas || divisaoFabricas
+                : divisaoFabricas
+            }
+            locaisSelecionados={
+              modalLocalAlvo === "manutencao"
+                ? manutFiltros.local_producao === null
+                  ? manutLocaisPadrao
+                  : manutFiltros.local_producao || []
+                : filtroLocal
+            }
+            onAplicar={(novosLocais) => {
+              if (modalLocalAlvo === "manutencao") {
+                setManutFiltros((prev) => ({
+                  ...prev,
+                  local_producao: novosLocais,
+                  todos_locais: Array.isArray(novosLocais) && novosLocais.length === 0,
+                }));
+              } else {
+                setFiltroLocal(novosLocais);
+              }
+            }}
           />
         )}
 

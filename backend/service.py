@@ -20,7 +20,7 @@ import pandas as pd
 import polars as pl
 
 if __package__:
-    from . import scraper, settings
+    from . import manutencao_ordens, prazos_producao, scraper, settings
     from .calculo import calc_data, filtrar_estoque_valido, parse_numero_br_series, sanitizar_dataframe
     from .snapshots import carregar_snapshot, data_snapshot, obter_metadados_snapshot, sincronizar_snapshots_remotos
 else:
@@ -30,6 +30,8 @@ else:
     _backend_dir = str(Path(__file__).resolve().parent)
     if _backend_dir not in sys.path:
         sys.path.insert(0, _backend_dir)
+    import manutencao_ordens
+    import prazos_producao
     import scraper
     import settings
     from calculo import calc_data, filtrar_estoque_valido, parse_numero_br_series, sanitizar_dataframe
@@ -37,6 +39,7 @@ else:
 
 # Cache em memória do snapshot base (imutável após carga)
 _cache_cons: Optional[pd.DataFrame] = None
+_cache_raw_dfs: Optional[Dict[str, Any]] = None
 _cache_timestamp: Optional[float] = None
 _cache_data_calculo: Optional[str] = None
 _cache_snapshot_nome: Optional[str] = None
@@ -55,6 +58,7 @@ _global_cache_filas: Dict[Tuple[Any, ...], Tuple[pd.DataFrame, pd.DataFrame, Lis
 _global_cache_matriz: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
 _global_cache_resumo_faltantes: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
 _global_cache_view_itens: Dict[Tuple[Any, ...], Tuple[pd.DataFrame, Dict[str, Any], int]] = {}
+_global_cache_manutencao_ordens: Optional[Dict[str, Any]] = None
 
 _PEDIDOS_IGNORADOS_INT = getattr(settings, "PEDIDOS_DESCONSIDERADOS_INT", frozenset({0, 100, 1000}))
 _PEDIDOS_IGNORADOS_STR = getattr(settings, "PEDIDOS_DESCONSIDERADOS_STR", frozenset({"0", "100", "1000"}))
@@ -306,12 +310,14 @@ def _selecionar_cache(
 
 def invalidar_todas_as_sessoes() -> None:
     """Invalida o cache de filas de todas as sessões ativas e dos caches globais compartilhados."""
+    global _global_cache_manutencao_ordens
     with _global_cache_lock:
         _global_cache_mrp_base.clear()
         _global_cache_filas.clear()
         _global_cache_matriz.clear()
         _global_cache_resumo_faltantes.clear()
         _global_cache_view_itens.clear()
+        _global_cache_manutencao_ordens = None
     with _sessions_lock:
         for s in _sessions.values():
             with s.lock:
@@ -888,7 +894,7 @@ def gerar_dataframe_cons(
         print(f"Salvando DataFrame completo sem filtros em {dest_excel}...")
         df_consumo.to_excel(dest_excel, index=False)
 
-    global _cache_cons, _cache_timestamp, _cache_data_calculo, _cache_snapshot_nome, _cache_data_snapshot, _cache_data_oc, _enriquecimento, _cache_familias_3
+    global _cache_cons, _cache_raw_dfs, _cache_timestamp, _cache_data_calculo, _cache_snapshot_nome, _cache_data_snapshot, _cache_data_oc, _enriquecimento, _cache_familias_3
     forcar_oc_efetivo = bool(forcar_oc or baixou_snapshot)
     if not forcar_oc_efetivo:
         try:
@@ -899,6 +905,11 @@ def gerar_dataframe_cons(
 
     _enriquecimento = _construir_mapas_enriquecimento(dfs, df_consumo, forcar_oc=forcar_oc_efetivo)
     _cache_cons = df_consumo
+    _cache_raw_dfs = {
+        "ordens": dfs.get("ordens"),
+        "cons": dfs.get("cons"),
+        "estoque": dfs.get("estoque"),
+    }
     _cache_familias_3 = None
     _cache_timestamp = time.time()
     _cache_data_calculo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -4967,6 +4978,120 @@ def exportar_resumo_faltantes_excel(
         "url": f"/ver_estoque/exports/{nome_arquivo}",
         "nome": nome_arquivo,
         "total": len(lin_p) + len(lin_c),
+        "session_id": str(session_id or "default"),
+    }
+
+
+# ==============================================================================
+# Manutenção de Ordens (Fábricas de Componentes)
+# ==============================================================================
+
+
+def _obter_avaliacao_manutencao(recarregar: bool = False) -> Dict[str, Any]:
+    """Retorna ou calcula a avaliação completa de manutenção de ordens (com cache em memória)."""
+    global _global_cache_manutencao_ordens, _cache_raw_dfs
+    obter_cons_com_cache(recarregar=recarregar, forcar_oc=False, sincronizar_snapshot=False)
+
+    with _global_cache_lock:
+        if not recarregar and _global_cache_manutencao_ordens is not None:
+            return _global_cache_manutencao_ordens
+
+    raw_dfs = _cache_raw_dfs
+    if not raw_dfs or raw_dfs.get("ordens") is None:
+        dfs_disk, _ = carregar_snapshot()
+        raw_dfs = {
+            "ordens": dfs_disk.get("ordens"),
+            "cons": dfs_disk.get("cons"),
+            "estoque": dfs_disk.get("estoque"),
+        }
+        _cache_raw_dfs = raw_dfs
+
+    divisao = carregar_divisao_fabricas()
+    avaliacao = manutencao_ordens.avaliar_manutencao_ordens(
+        raw_ordens=raw_dfs.get("ordens"),
+        raw_cons=raw_dfs.get("cons"),
+        raw_estoque=raw_dfs.get("estoque"),
+        divisao_fabricas=divisao,
+    )
+    with _global_cache_lock:
+        _global_cache_manutencao_ordens = avaliacao
+    return avaliacao
+
+
+def obter_manutencao_ordens(
+    filtros: Optional[Dict[str, Any]] = None,
+    page: int = 0,
+    page_size: int = 50,
+    recarregar: bool = False,
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Lista e filtra as ordens avaliadas na rotina de Manutenção de Ordens."""
+    avaliacao = _obter_avaliacao_manutencao(recarregar=bool(recarregar))
+    res = manutencao_ordens.filtrar_e_paginar_manutencao(
+        avaliacao=avaliacao,
+        filtros=filtros,
+        page=page,
+        page_size=page_size,
+    )
+    info_carga = obter_info_carregamento()
+    res["divisao_fabricas"] = carregar_divisao_fabricas()
+    res["data_carga"] = info_carga["data_carga"]
+    res["snapshot"] = info_carga["snapshot"]
+    res["session_id"] = str(session_id or "default")
+    return res
+
+
+def obter_detalhe_manutencao_ordem(
+    ordem: str,
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Retorna o drill-down completo (fatias, árvore de impacto e fila FIFO) de uma OP."""
+    avaliacao = _obter_avaliacao_manutencao(recarregar=False)
+    det = manutencao_ordens.montar_detalhe_ordem(avaliacao, ordem=ordem)
+    det["session_id"] = str(session_id or "default")
+    return det
+
+
+def exportar_manutencao_ordens_excel(
+    filtros: Optional[Dict[str, Any]] = None,
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Exporta a manutenção de ordens em .xlsx com abas `Manutencao_Ordens` e `Detalhamento_Fatias`."""
+    avaliacao = _obter_avaliacao_manutencao(recarregar=False)
+    linhas_ordens, linhas_fatias = manutencao_ordens.gerar_linhas_excel_manutencao(
+        avaliacao=avaliacao,
+        filtros=filtros,
+    )
+    if not linhas_ordens:
+        return {"erro": "Nenhuma ordem encontrada para os filtros selecionados."}
+
+    sess_tag = session_id[:8] if session_id and session_id != "default" else "export"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    nome_arquivo = f"manutencao_ordens_{sess_tag}_{timestamp}.xlsx"
+    caminho_out = settings.EXPORTS_DIR / nome_arquivo
+
+    with pd.ExcelWriter(caminho_out, engine="openpyxl") as xw:
+        pd.DataFrame(linhas_ordens).to_excel(xw, sheet_name="Manutencao_Ordens", index=False)
+        pd.DataFrame(
+            linhas_fatias or [{"Aviso": "Sem fatias ativas para as ordens filtradas"}]
+        ).to_excel(xw, sheet_name="Detalhamento_Fatias", index=False)
+
+    return {
+        "status": "ok",
+        "url": f"/ver_estoque/exports/{nome_arquivo}",
+        "nome": nome_arquivo,
+        "total_ordens": len(linhas_ordens),
+        "total_fatias": len(linhas_fatias),
+        "session_id": str(session_id or "default"),
+    }
+
+
+def obter_regras_prazos_producao(session_id: Optional[str] = None) -> Dict[str, Any]:
+    """Retorna a tabela completa de prazos nominais por fábrica/item e pendências cadastradas."""
+    return {
+        "regras": prazos_producao.listar_regras_prazos(),
+        "pendencias": prazos_producao.listar_pendencias(),
+        "margem_expedicao_dias": int(getattr(settings, "MARGEM_EXPEDICAO_DIAS", 1)),
         "session_id": str(session_id or "default"),
     }
 

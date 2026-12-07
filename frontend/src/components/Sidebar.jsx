@@ -65,6 +65,12 @@ function SidebarConteudo({
       icon: "receipt_long",
       ativo: telaAtiva === "resumo",
     },
+    {
+      id: "manutencao",
+      label: "Manutenção de Ordens",
+      icon: "event_repeat",
+      ativo: telaAtiva === "manutencao",
+    },
   ];
 
   return (

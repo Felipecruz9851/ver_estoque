@@ -136,6 +136,26 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
             filtros=payload.get("filtros"),
             session_id=session_id,
         )
+    if method == "obter_manutencao_ordens":
+        return service.obter_manutencao_ordens(
+            filtros=payload.get("filtros"),
+            page=payload.get("page", 0),
+            page_size=payload.get("page_size", 50),
+            recarregar=bool(payload.get("recarregar", False)),
+            session_id=session_id,
+        )
+    if method == "obter_detalhe_manutencao_ordem":
+        return service.obter_detalhe_manutencao_ordem(
+            ordem=str(payload.get("ordem") or ""),
+            session_id=session_id,
+        )
+    if method == "exportar_manutencao_ordens_excel":
+        return service.exportar_manutencao_ordens_excel(
+            filtros=payload.get("filtros"),
+            session_id=session_id,
+        )
+    if method == "obter_regras_prazos_producao":
+        return service.obter_regras_prazos_producao(session_id=session_id)
     if method == "recarregar_dados_estoque":
         forcar_oc = payload.get("atualizar_oc", True)
         sincronizar_snapshot = payload.get("sincronizar_snapshot", True)

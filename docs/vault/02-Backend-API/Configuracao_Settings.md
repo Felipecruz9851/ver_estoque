@@ -2,7 +2,7 @@
 modulo: "settings.py"
 tipo: "backend"
 linguagem: "python"
-data_atualizacao: 2026-11-26
+data_atualizacao: 2026-12-07
 tags: [codigo, backend, python, configuracao, settings, env]
 ---
 
@@ -19,6 +19,7 @@ tags: [codigo, backend, python, configuracao, settings, env]
   * `PEDIDOS_DESCONSIDERADOS_INT` / `PEDIDOS_DESCONSIDERADOS_STR`: Pedidos internos/fictícios tratados como sem pedido (`0`, `100`, `1000`).
   * `LOCAIS_ESTOQUE_DESCONSIDERADOS`: `frozenset({"TERCEIROS"})` — define os locais de estoque físico cujo saldo deve ser desconsiderado no cálculo de disponibilidade e no abatimento da fila.
   * `PRAZOS_EXPEDICAO` e `prazo_por_representante(rep)`: Mapeamento de prazos de expedição (em dias) por código de representante.
+  * `MARGEM_EXPEDICAO_DIAS` (`1`) e `FABRICAS_COMPONENTES_PADRAO` (`{"UNILIDER COMPONENTES", "ESTOFADOS COMPONENTES", "SALA DE JANTAR"}`): Parâmetros de âncora e escopo padrão da rotina de Manutenção de Ordens.
 * Credenciais Padrão: `INTRANET_DEFAULT_USER`, `INTRANET_DEFAULT_PASS`.
 
 ## Dependências (Grafo)

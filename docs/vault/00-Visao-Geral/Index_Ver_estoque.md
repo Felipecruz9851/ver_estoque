@@ -64,6 +64,7 @@ graph TD
 ### 01 - Frontend (Interface de Usuário)
 * [[01-Frontend-UI/Main_Montagem_React|Main_Montagem_React]]: Ponto de montagem React 18, StrictMode e tema visual Tailwind.
 * [[01-Frontend-UI/VerEstoque_Componente|VerEstoque_Componente]]: Interface principal, tabela infinita, filtros, simulação de pedidos e modais gerenciais.
+* [[01-Frontend-UI/Tela_Manutencao_Ordens|Tela_Manutencao_Ordens]]: Tela gerencial de Manutenção de Ordens de Componentes com KPIs, filtros, drill-down multinível e tabela de prazos.
 * [[01-Frontend-UI/API_Client_Frontend|API_Client_Frontend]]: Camada cliente HTTP para invocação RPC e transporte seguro de sessão.
 
 ### 02 - Backend (API e Serviços)
@@ -79,6 +80,9 @@ graph TD
 * [[03-Dominio-Calculos/Tratamento_Itens_Fantasma|Tratamento_Itens_Fantasma]]: Detecção de nós virtuais `Tipo = 'T'` e promoção hierárquica automática dos filhos.
 * [[03-Dominio-Calculos/Calculo_Saldo_OC_Ate_Abertura|Calculo_Saldo_OC_Ate_Abertura]]: Verificação de entregas de Ordens de Compra antes da data programada de abertura da OP.
 * [[03-Dominio-Calculos/Calculo_Dias_Uteis_Feriados|Calculo_Dias_Uteis_Feriados]]: Retroação de prazos de lead time desconsiderando finais de semana e feriados industriais.
+* [[03-Dominio-Calculos/Prazos_Producao_Por_Fabrica|Prazos_Producao_Por_Fabrica]]: Consulta, cálculo e validação de prazos de produção por local (`cod_local_prod`) e código do item (`cod_item`) em dias úteis.
+* [[03-Dominio-Calculos/Pendencias_Prazos_Producao|Pendencias_Prazos_Producao]]: Lista priorizada de pendências e ambiguidades de lead time levantadas contra `relatorio ordens.csv`.
+* [[03-Dominio-Calculos/Manutencao_Ordens_Componentes|Manutencao_Ordens_Componentes]]: Avaliação multinível top-down (com estoque FIFO e desdobramento de lote) para manutenção de ordens de componentes.
 
 ### 04 - Infraestrutura e Dados
 * [[04-Infra-Dados/Snapshots_Parquet_Estoque|Snapshots_Parquet_Estoque]]: Repositório de dados em `./backend/data/snapshots/` com paridade entre Pickle e Parquet colunar.
