@@ -14,7 +14,7 @@ tags: [regras-negocio, manutencao-ordens, componentes, arvore, fifo, desdobramen
 1. **Âncora Raiz (Nível 0 — Item Final):**
    - **Com `Entrega Pedido`:** `D_pronto = subtrair_dias_uteis(Entrega Pedido, prazo_expedicao + MARGEM_EXPEDICAO_DIAS)`, utilizando `settings.prazo_por_representante` e `MARGEM_EXPEDICAO_DIAS = 1`.
    - **Sem `Entrega Pedido` (`Pedido` 0/100/1000):** utiliza a `Data Entrega` da própria OP raiz como `D_pronto` sem subtrair expedição (`origem_ancora = "lote_estoque"`).
-   - **Data `2030`:** OP consumidora em `2030` gera necessidade urgente com limite `hoje` (`origem_2030 = True`).
+   - **Data `2030`:** OP raiz em `2030` gera necessidade urgente com limite `hoje` (`origem_2030 = True`); se apenas o elo intermediário `P` estiver em `2030` enquanto a raiz possuir data comercial real, preserva-se `min(hoje, subtrair_du(data_alvo_pai, LT_P))` para não ocultar atrasos teóricos anteriores a `hoje`.
 2. **Independência por Nível (Top-Down DAG):**
    - Ordenação topológica via algoritmo de Kahn (`item_pai -> item_filho`, com proteção contra ciclos).
    - A necessidade gerada por uma OP consumidora `P` usa exclusivamente sua `data_alvo_pronto` teórica menos `LT(fabrica_P, item_P)` obtido de `[[Prazos_Producao_Por_Fabrica]]` (`./backend/prazos_producao.py`), ignorando a `Data Entrega` real intermediária.
@@ -26,7 +26,10 @@ tags: [regras-negocio, manutencao-ordens, componentes, arvore, fifo, desdobramen
    - `data_sugerida = max(data_limite_teorica, hoje)`.
    - `SEM_DEMANDA`: sem fatias ativas (coberta por estoque ou sem consumidor).
    - `PRIORIDADE_2030`: OP do próprio componente em `2030` com demanda ativa (ignora data `2030` atual, exibindo `data_sugerida`).
-   - `PODE_POSTERGAR` (`entrega_atual < data_sugerida`), `MANTER` (`entrega_atual == data_sugerida`), `CRITICA` (`entrega_atual > data_sugerida`).
+   - Base efetiva de comparação e variação: `dt_base_atual = max(entrega_atual, hoje)` contra `data_limite_teorica` (`variacao_du = contar_du(dt_base_atual, data_limite_teorica)`).
+   - `CRITICA`: consumidor `2030` na cadeia (`origem_2030_cadeia = True`, nunca `PODE_POSTERGAR` e `variacao_du <= 0`), OU `data_limite_teorica < dt_base_atual`, OU OP em atraso com `data_limite_teorica == hoje`.
+   - `PODE_POSTERGAR`: apenas quando `data_limite_teorica > dt_base_atual` (logo `variacao_du > 0`) e sem `2030` na cadeia.
+   - `MANTER`: `entrega_atual == data_limite_teorica >= hoje` sem `2030` na cadeia (`variacao_du == 0`).
    - Propaga `cadeia_tem_prazo_pendente = True` quando qualquer elo utiliza subgrupo pendente de `[[Pendencias_Prazos_Producao]]`.
 
 ## Dependências

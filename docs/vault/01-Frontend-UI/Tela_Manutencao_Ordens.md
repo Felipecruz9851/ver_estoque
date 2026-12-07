@@ -20,7 +20,7 @@ tags: [frontend, react, ui, manutencao-ordens, lider-design, acessibilidade]
   1. **Regras por Fábrica (`43`):** tabela filtrável com os prazos nominais de `./backend/prazos_producao.py` e sub-regras por prefixo/sufixo/comprimento.
   2. **Pendências (`PEND-01..06`):** cards das 6 pendências abertas de engenharia/dados.
   3. **Guia de Status & Nomenclaturas:** glossário visual interativo diretamente na interface explicando:
-     - **5 Status de Manutenção:** `PODE_POSTERGAR`, `CRITICA`, `MANTER`, `SEM_DEMANDA` e `PRIORIDADE_2030` (regras `Entrega Atual` vs `Data Sugerida` e ação para o PCP);
+     - **5 Status de Manutenção:** `PODE_POSTERGAR`, `CRITICA`, `MANTER`, `SEM_DEMANDA` e `PRIORIDADE_2030` (comparação entre base efetiva `máx(Entrega Atual, Data Ref)` vs `Limite Teórico` + bloqueio de `PODE_POSTERGAR` para elos `2030` e necessidades vencidas, e ação para o PCP);
      - **Nomenclatura & Simbologia do Desdobramento:** leitura da fração `X / Y` (`qtd_critica / saldo`), `+Z p/ DD/MM/AAAA`, diferença entre lote divisível / indivisível (`X / Y`) / ocioso (`0 / Y`), legenda da barra proporcional de 3 cores, badges de fatia (`Ativa` vs `Sobra s/ demanda`) e exemplo prático ilustrado;
      - **Selos Operacionais:** `ATRASO`, `2030`, `Lote/Estoque`, `Entrega Pedido` e `Prazo provisório`;
      - **Colunas e Fórmulas Top-Down:** `Saldo / Est. L` (sem `TERCEIROS`), `Data Sugerida` vs `Teór:` (piso operacional na data de referência), `Variação (d.u.)`, `Nível • LT` e rastreamento de `Gargalo`.
