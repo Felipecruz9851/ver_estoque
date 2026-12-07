@@ -49,6 +49,12 @@ PEDIDOS_DESCONSIDERADOS_STR = frozenset({"0", "100", "1000"})
 # Locais de estoque desconsiderados do saldo disponível
 LOCAIS_ESTOQUE_DESCONSIDERADOS = frozenset({"TERCEIROS"})
 
+# Escopo padrão da rotina de Manutenção de Ordens (Fábricas de Componentes)
+MARGEM_EXPEDICAO_DIAS = 1
+FABRICAS_COMPONENTES_PADRAO = frozenset(
+    {"UNILIDER COMPONENTES", "ESTOFADOS COMPONENTES", "SALA DE JANTAR"}
+)
+
 SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
