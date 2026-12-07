@@ -138,7 +138,9 @@ def test_raiz_com_entrega_pedido_desconta_expedicao_feriados_e_prazo_raiz():
     assert comp["origem_ancora"] == "entrega_pedido"
     assert comp["data_limite_teorica"] == "03/12/2026"
     assert comp["data_sugerida"] == "03/12/2026"
-    assert comp["status"] == "PODE_POSTERGAR"
+    assert comp["em_atraso"] is True
+    assert comp["status"] == "CRITICA"
+    assert comp["variacao_dias_uteis"] == 0
 
     det = manutencao_ordens.montar_detalhe_ordem(av, "1002")
     elo_raiz = det["arvore_impacto"][0]
@@ -467,15 +469,17 @@ def test_piso_em_hoje_e_todas_classificacoes():
     ordens = _df_ordens(
         [
             _ordem_row("7001", "8CAD7A", "CADEIRAS", 10, data_entrega="04/12/2026", pedido="9201"),
-            _ordem_row("7002", "8CAD7B", "CADEIRAS", 10, data_entrega="17/12/2026", pedido="9202"),
+            _ordem_row("7002", "8CAD7B", "CADEIRAS", 15, data_entrega="17/12/2026", pedido="9202"),
             # CRITICA com piso em hoje (30/11 -> sugerida 03/12, entrega atual 08/12)
             _ordem_row("7101", "8CAD0007A", "CC FABRI03", 5, data_entrega="08/12/2026"),
-            # MANTER com piso em hoje (30/11 -> sugerida 03/12, entrega atual 03/12)
+            # Atrasada/hoje com necessidade vencida (30/11 -> sugerida 03/12, entrega atual 03/12) => CRITICA
             _ordem_row("7102", "8CAD0007A", "CC FABRI03", 5, data_entrega="03/12/2026"),
-            # PODE_POSTERGAR (sugerida 11/12, entrega atual 04/12)
+            # PODE_POSTERGAR (teórico 11/12 > hoje 03/12, entrega atual 04/12)
             _ordem_row("7103", "8CAD0007B", "CC FABRI03", 5, data_entrega="04/12/2026"),
             # PRIORIDADE_2030 (sugerida 11/12, entrega atual 10/06/2030)
             _ordem_row("7104", "8CAD0007B", "CC FABRI03", 5, data_entrega="10/06/2030"),
+            # MANTER explícito (entrega atual 11/12 == teórico 11/12)
+            _ordem_row("7106", "8CAD0007B", "CC FABRI03", 5, data_entrega="11/12/2026"),
             # SEM_DEMANDA (componente sem consumidor)
             _ordem_row("7105", "8CAD0007C", "CC FABRI03", 5, data_entrega="09/12/2026"),
         ]
@@ -483,7 +487,7 @@ def test_piso_em_hoje_e_todas_classificacoes():
     cons = _df_cons(
         [
             _cons_row("7001", "8CAD0007A", 10),
-            _cons_row("7002", "8CAD0007B", 10),
+            _cons_row("7002", "8CAD0007B", 15),
         ]
     )
     av = manutencao_ordens.avaliar_manutencao_ordens(
@@ -496,11 +500,11 @@ def test_piso_em_hoje_e_todas_classificacoes():
     assert crit["status"] == "CRITICA"
     assert crit["variacao_dias_uteis"] < 0
 
-    manter = av["ordens_por_numero"]["7102"]
-    assert manter["data_limite_teorica"] == "30/11/2026"
-    assert manter["data_sugerida"] == "03/12/2026"
-    assert manter["status"] == "MANTER"
-    assert manter["variacao_dias_uteis"] == 0
+    vencida_hoje = av["ordens_por_numero"]["7102"]
+    assert vencida_hoje["data_limite_teorica"] == "30/11/2026"
+    assert vencida_hoje["data_sugerida"] == "03/12/2026"
+    assert vencida_hoje["status"] == "CRITICA"
+    assert vencida_hoje["variacao_dias_uteis"] < 0
 
     post = av["ordens_por_numero"]["7103"]
     assert post["status"] == "PODE_POSTERGAR"
@@ -509,8 +513,78 @@ def test_piso_em_hoje_e_todas_classificacoes():
     prio = av["ordens_por_numero"]["7104"]
     assert prio["status"] == "PRIORIDADE_2030"
 
+    manter = av["ordens_por_numero"]["7106"]
+    assert manter["data_limite_teorica"] == "11/12/2026"
+    assert manter["data_sugerida"] == "11/12/2026"
+    assert manter["status"] == "MANTER"
+    assert manter["variacao_dias_uteis"] == 0
+
     sem_dem = av["ordens_por_numero"]["7105"]
     assert sem_dem["status"] == "SEM_DEMANDA"
+
+
+def test_regressao_atrasada_cadeia_2030_e_teorico_vencido_nunca_pode_postergar():
+    # Espelho da OP 2029040 + variantes de 2030 e teórico vencido:
+    # Caso 1: Raiz comercial 9701 (Entrega Pedido 10/12/2026, Rep 0 -> pronto 09/12 - 7 d.u. = 30/11)
+    #         -> Intermediária 9702 (2030, CC FABRI01 3 d.u. -> 30/11 - 3 d.u. = 25/11 < DATA_REF 03/12)
+    #         -> Filha atrasada 9703 (entrega 30/11 < 03/12) => CRITICA (nunca PODE_POSTERGAR), var_du < 0
+    # Caso 2: Raiz 2030 (9711) -> Filha atrasada 9712 (entrega 30/11 < 03/12) => CRITICA, var_du == 0
+    # Caso 3: Raiz sem 2030 (9721, Entrega 04/12, CADEIRAS 4 d.u. -> nec 30/11 < 03/12)
+    #         -> Filha atrasada 9722 (entrega 01/12 < 03/12) => CRITICA, var_du < 0
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "9701",
+                "1MESA97",
+                "CC ACABA01",
+                2,
+                data_entrega="09/12/2026",
+                pedido="97001",
+                entrega_pedido="10/12/2026",
+            ),
+            _ordem_row("9702", "2TAM97", "CC FABRI01", 2, data_entrega="10/06/2030"),
+            _ordem_row("9703", "8TAM97", "CC FABRI03", 2, data_entrega="30/11/2026"),
+            _ordem_row("9711", "8CAD97B", "CADEIRAS", 2, data_entrega="15/07/2030", pedido="97002"),
+            _ordem_row("9712", "8PE97B", "CC FABRI03", 2, data_entrega="30/11/2026"),
+            _ordem_row("9721", "8CAD97C", "CADEIRAS", 2, data_entrega="04/12/2026", pedido="97003"),
+            _ordem_row("9722", "8PE97C", "CC FABRI03", 2, data_entrega="01/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("9701", "2TAM97", 2),
+            _cons_row("9702", "8TAM97", 2),
+            _cons_row("9711", "8PE97B", 2),
+            _cons_row("9721", "8PE97C", 2),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens, cons, _df_estoque([]), _DIVISAO_FABRICAS_TESTE, data_referencia=DATA_REF
+    )
+
+    c1 = av["ordens_por_numero"]["9703"]
+    assert c1["em_atraso"] is True
+    assert c1["origem_2030_cadeia"] is True
+    assert c1["data_limite_teorica"] == "25/11/2026"
+    assert c1["data_sugerida"] == "03/12/2026"
+    assert c1["status"] == "CRITICA"
+    assert c1["variacao_dias_uteis"] < 0
+
+    c2 = av["ordens_por_numero"]["9712"]
+    assert c2["em_atraso"] is True
+    assert c2["origem_2030_cadeia"] is True
+    assert c2["data_limite_teorica"] == "03/12/2026"
+    assert c2["data_sugerida"] == "03/12/2026"
+    assert c2["status"] == "CRITICA"
+    assert c2["variacao_dias_uteis"] == 0
+
+    c3 = av["ordens_por_numero"]["9722"]
+    assert c3["em_atraso"] is True
+    assert c3["origem_2030_cadeia"] is False
+    assert c3["data_limite_teorica"] == "30/11/2026"
+    assert c3["data_sugerida"] == "03/12/2026"
+    assert c3["status"] == "CRITICA"
+    assert c3["variacao_dias_uteis"] < 0
 
 
 # ----------------------------------------------------------------------
@@ -667,6 +741,17 @@ def test_integracao_snapshot_real_desempenho_e_item_8CAARPET0002CC():
     assert ops_item
     assert any(op in av["ordens_por_numero"] for op in ops_item)
 
+    # Invariantes globais no snapshot real
+    dref_iso = av["data_referencia_iso"]
+    for item in av["ordens_lista"]:
+        if item["origem_2030_cadeia"] and not item["eh_2030"]:
+            assert item["status"] != "PODE_POSTERGAR", f"2030 em cadeia como PODE_POSTERGAR: {item['ordem']}"
+        if item["status"] == "PODE_POSTERGAR":
+            assert (item["variacao_dias_uteis"] or 0) > 0, f"PODE_POSTERGAR sem folga positiva: {item['ordem']}"
+            assert item["data_limite_teorica_iso"] > dref_iso, f"PODE_POSTERGAR sem teórico futuro: {item['ordem']}"
+        if item["status"] == "CRITICA" and item["variacao_dias_uteis"] is not None:
+            assert item["variacao_dias_uteis"] <= 0, f"CRITICA com variação positiva: {item['ordem']}"
+
 
 def test_endpoints_fastapi_manutencao_ordens():
     client = TestClient(main.app)
@@ -723,3 +808,60 @@ def test_endpoints_fastapi_manutencao_ordens():
             wb.close()
     finally:
         caminho_xlsx.unlink(missing_ok=True)
+
+
+def test_avaliar_manutencao_ordens_usa_descricao_item_para_prazo():
+    # Raiz em CADEIRAS com Entrega Pedido = 18/12/2026 (Rep 0 -> margem 1 -> alvo pronto 17/12/2026):
+    # - OP 9001 ("COMPENSADO ASSENTO CADEIRA") deve usar 15 d.u.
+    # - OP 9002 ("CADEIRA ABRACO - OSSO FREIJO") deve usar 4 d.u.
+    # Filha 9003 consome apenas 9001 (15 d.u. antes de 17/12 = 26/11/2026).
+    # Filha 9004 consome apenas 9002 (4 d.u. antes de 17/12 = 11/12/2026).
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "9001",
+                "2COMP9001",
+                "CADEIRAS",
+                2,
+                data_entrega="17/12/2026",
+                pedido="90001",
+                entrega_pedido="18/12/2026",
+                representante="0",
+                descricao="COMPENSADO ASSENTO CADEIRA",
+            ),
+            _ordem_row(
+                "9002",
+                "2CAD9002",
+                "CADEIRAS",
+                2,
+                data_entrega="17/12/2026",
+                pedido="90002",
+                entrega_pedido="18/12/2026",
+                representante="0",
+                descricao="CADEIRA ABRACO - OSSO FREIJO",
+            ),
+            _ordem_row("9003", "8CADEPETD002CC", "CC FABRI03", 2, data_entrega="10/12/2026"),
+            _ordem_row("9004", "8CADEPETD003CC", "CC FABRI03", 2, data_entrega="01/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("9001", "8CADEPETD002CC", 2),
+            _cons_row("9002", "8CADEPETD003CC", 2),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens, cons, _df_estoque([]), _DIVISAO_FABRICAS_TESTE, data_referencia=DATA_REF
+    )
+    r9003 = av["ordens_por_numero"]["9003"]
+    r9004 = av["ordens_por_numero"]["9004"]
+
+    assert av["fatias_por_ordem"]["9003"][0]["lt_consumidor_du"] == 15
+    assert av["fatias_por_ordem"]["9004"][0]["lt_consumidor_du"] == 4
+    assert r9003["data_limite_teorica"] == "26/11/2026"
+    assert r9003["status"] == "CRITICA"
+    assert r9004["data_limite_teorica"] == "11/12/2026"
+    assert r9004["status"] == "PODE_POSTERGAR"
+
+    det_9003 = manutencao_ordens.montar_detalhe_ordem(av, "9003")
+    assert det_9003["arvore_impacto"][0]["prazo_producao_du"] == 15

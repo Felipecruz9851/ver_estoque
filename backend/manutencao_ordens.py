@@ -358,13 +358,23 @@ def avaliar_manutencao_ordens(
     itens_todos: Set[str] = set(ops_por_item.keys()) | itens_consumidos
     ordem_topo, nivel_item = _ordenacao_topologica_itens(itens_todos, ordens_por_num, cons_por_item)
 
-    prazo_cache: Dict[Tuple[str, str], prazos_producao.ResultadoPrazo] = {}
+    prazo_cache: Dict[Tuple[str, str, str, Optional[date]], prazos_producao.ResultadoPrazo] = {}
 
-    def _get_prazo(fabrica: str, item: str) -> prazos_producao.ResultadoPrazo:
-        k = (fabrica, item)
+    def _get_prazo(
+        fabrica: str,
+        item: str,
+        descricao: str = "",
+        data_abertura: Optional[date] = None,
+    ) -> prazos_producao.ResultadoPrazo:
+        k = (fabrica, item, descricao, data_abertura)
         res = prazo_cache.get(k)
         if res is None:
-            res = prazos_producao.consultar_prazo_producao(fabrica, item)
+            res = prazos_producao.consultar_prazo_producao(
+                fabrica,
+                item,
+                descricao_item=descricao,
+                data_abertura=data_abertura,
+            )
             prazo_cache[k] = res
         return res
 
@@ -389,7 +399,7 @@ def avaliar_manutencao_ordens(
         if it in itens_consumidos:
             continue
         for o in ops_por_item.get(it, ()):
-            prazo_o = _get_prazo(o.fabrica, o.item)
+            prazo_o = _get_prazo(o.fabrica, o.item, o.descricao, o.data_abertura)
             if _eh_op_componente_sem_consumo_avaliavel(o):
                 # Ordem de reposição/lote em fábrica de componente sem consumidor aberto
                 fatias_propagaveis_op[o.ordem] = []
@@ -529,7 +539,7 @@ def avaliar_manutencao_ordens(
             fatias_pai = fatias_propagaveis_op.get(op_pai_num)
             if fatias_pai is None:
                 # Fallback defensivo caso ciclo tenha impedido visita prévia do pai
-                prazo_p = _get_prazo(ord_pai.fabrica, ord_pai.item)
+                prazo_p = _get_prazo(ord_pai.fabrica, ord_pai.item, ord_pai.descricao, ord_pai.data_abertura)
                 dt_fb = data_ref if ord_pai.eh_2030 else (ord_pai.data_entrega or data_ref)
                 fatias_pai = [
                     _FatiaPropagavel(
@@ -546,7 +556,7 @@ def avaliar_manutencao_ordens(
                 # Consumidor está 100% SEM_DEMANDA -> não gera necessidade ativa
                 continue
 
-            prazo_pai = _get_prazo(ord_pai.fabrica, ord_pai.item)
+            prazo_pai = _get_prazo(ord_pai.fabrica, ord_pai.item, ord_pai.descricao, ord_pai.data_abertura)
             denom = ord_pai.saldo if ord_pai.saldo > _EPS else sum(f.qtd for f in fatias_pai)
             if denom <= _EPS:
                 continue
@@ -558,8 +568,10 @@ def avaliar_manutencao_ordens(
                     continue
 
                 eh_2030_nec = bool(f_pai.origem_2030 or ord_pai.eh_2030)
-                if eh_2030_nec:
+                if f_pai.origem_2030:
                     dt_nec = data_ref
+                elif ord_pai.eh_2030:
+                    dt_nec = min(data_ref, cal.subtrair_du(f_pai.data_alvo_pronto, prazo_pai.prazo_du))
                 else:
                     dt_nec = cal.subtrair_du(f_pai.data_alvo_pronto, prazo_pai.prazo_du)
 
@@ -775,7 +787,7 @@ def avaliar_manutencao_ordens(
         for o in ops_prod:
             fatias_op = alocadas_op[o.ordem]
             fatias_propagaveis_op[o.ordem] = fatias_op
-            prazo_o = _get_prazo(o.fabrica, o.item)
+            prazo_o = _get_prazo(o.fabrica, o.item, o.descricao, o.data_abertura)
             sobra_op = round(max(0.0, saldo_livre[o.ordem]), 2)
             em_atraso = bool((not o.eh_2030) and o.data_entrega and (o.data_entrega < data_ref))
 
@@ -851,20 +863,26 @@ def avaliar_manutencao_ordens(
                 status_op = "PRIORIDADE_2030"
                 var_du: Optional[int] = None
                 var_dc: Optional[int] = None
+            elif o.data_entrega is None:
+                status_op = "CRITICA" if fatia_crit.origem_2030 else "MANTER"
+                var_du = None
+                var_dc = None
             else:
-                if o.data_entrega is None:
-                    status_op = "MANTER"
-                    var_du = None
-                    var_dc = None
+                dt_base_atual = data_ref if o.data_entrega < data_ref else o.data_entrega
+                var_du = cal.contar_du(dt_base_atual, dt_lim_teorica)
+                var_dc = int((dt_lim_teorica - dt_base_atual).days)
+
+                if fatia_crit.origem_2030:
+                    status_op = "CRITICA"
+                    if var_du > 0:
+                        var_du = 0
+                        var_dc = 0
+                elif dt_lim_teorica > dt_base_atual:
+                    status_op = "PODE_POSTERGAR"
+                elif dt_lim_teorica < dt_base_atual or em_atraso:
+                    status_op = "CRITICA"
                 else:
-                    var_du = cal.contar_du(o.data_entrega, dt_sugerida)
-                    var_dc = int((dt_sugerida - o.data_entrega).days)
-                    if o.data_entrega < dt_sugerida:
-                        status_op = "PODE_POSTERGAR"
-                    elif o.data_entrega == dt_sugerida:
-                        status_op = "MANTER"
-                    else:
-                        status_op = "CRITICA"
+                    status_op = "MANTER"
 
             qtd_critica = round(
                 sum(

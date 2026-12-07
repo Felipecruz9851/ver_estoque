@@ -2,7 +2,7 @@
 
 | Data | Foco Principal | Status Final | Nota Diária |
 | :--- | :--- | :--- | :--- |
-| 2026-12-07 | Rotina completa de Manutenção de Ordens (`./backend/manutencao_ordens.py`, `./backend/prazos_producao.py` calibrado em `176.791` ordens, UI `ManutencaoOrdens.jsx` com aba **Guia de Status & Nomenclaturas**, Excel 2 abas e `136 passed` no `pytest`) | CONCLUIDO | [[2026-12-07]] |
+| 2026-12-07 | Revisão das regras de prazos com código, descrição, especificação e período (`./backend/prazos_producao.py` calibrado em `177.761` ordens, propagação em `./backend/manutencao_ordens.py`, UI `ManutencaoOrdens.jsx` e `177 passed` no `pytest`) | CONCLUIDO | [[2026-12-07]] |
 | 2026-12-04 | Correção do filtro por família que excluía itens simulados | CONCLUIDO | [[2026-12-04]] |
 | 2026-11-26 | Exclusão de saldo de estoque do local `TERCEIROS` (preservando metadados e locais com hífen como `UL-ALMOX05`) e invalidação versionada de `_cons_calculado.parquet` via `_cons_calculado.meta.json` | CONCLUIDO | [[2026-11-26]] |
 | 2026-11-25 | Otimização completa de performance backend/frontend, acessibilidade (`<dialog>`, `<main>`, `<h1>`), SVG inline (`Icon.jsx`), code-splitting, layout responsivo Desktop/Mobile e realocação de OPs 2030 para `op_saldo_apos_d1` | CONCLUIDO | [[2026-11-25]] |

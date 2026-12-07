@@ -77,15 +77,16 @@ def test_regras_nominais_unicas_definidas(fabrica, codigo_item, prazo_esperado):
         ("PEZINHO", "2PEZIM1331002CC", 15, "definida", False, "subregra:2PEZIM"),
         ("PEZINHO", "2PEAPOIM00002CC", 15, "definida", False, "subregra:2PEAPO"),
         ("PEZINHO", "2PEZMN12312CC", 15, "definida", False, "subregra:2PEZMN"),
-        ("PEZINHO", "2STRA5001", 15, "definida", False, "subregra:2STRA"),
+        ("PEZINHO", "2STRA5001", 15, "definida", False, "subregra:2STR"),
         ("PEZINHO", "2TRBAN001", 15, "definida", False, "subregra:2TRBAN"),
         ("PEZINHO", "2RP122001", 15, "definida", False, "subregra:2RP1"),
         ("PEZINHO", "2PEZWOD001", 5, "definida", False, "padrao_fabrica"),
         ("PEZINHO", "2QULA1001", 5, "definida", False, "padrao_fabrica"),
-        # KIT
+        ("PEZINHO", "2PEAXI001", 5, "definida", False, "padrao_fabrica"),
+        # KIT (chamadas legadas sem descrição)
         ("KIT", "2KIT00MEDP16", 3, "definida", False, "subregra:2KIT"),
         ("KIT", "5KIT00MEDP16", 3, "definida", False, "subregra:5KIT"),
-        ("KIT", "2KITANO3DIZ18E", 3, "definida", False, "padrao_fabrica"),
+        ("KIT", "2KITANO3DIZ18E", 3, "definida", False, "subregra:2KIT"),
         ("KIT", "1KITFER0000001", 3, "definida", False, "padrao_fabrica"),
         ("KIT", "5KITANO3DIZ18E", 8, "definida", False, "subregra:5KIT"),
         ("KIT", "5KITOZIC0S3LFK", 8, "definida", False, "subregra:5KIT"),
@@ -93,16 +94,25 @@ def test_regras_nominais_unicas_definidas(fabrica, codigo_item, prazo_esperado):
         # AT MOVEIS
         ("AT MOVEIS", "1CORTE000AMAD", 0, "definida", False, "subregra:1CORTE000AMAD"),
         ("AT MOVEIS", "1CORTE000ACAB", 4, "definida", False, "subregra:1CORTE000ACAB"),
-        ("AT MOVEIS", "1INSMOVAT001", 7, "definida", False, "subregra:1INSMOV"),
+        ("AT MOVEIS", "1INSMOVAT001", 7, "definida", False, "subregra:1INS"),
+        ("AT MOVEIS", "1INSPLAAT7", 7, "definida", False, "subregra:1INS"),
         ("AT MOVEIS", "1PROIN0388759", 7, "definida", False, "subregra:1PROIN"),
-        # CC FABRI03: sub-regras puras definidas + resíduo pendente
+        ("AT MOVEIS", "1PROI100001", 15, "definida", False, "subregra:1PROI1"),
+        # CC FABRI03: sub-regras puras definidas (71 prefixos) + resíduo pendente
         ("CC FABRI03", "8CADEPETD002CC", 11, "definida", False, "subregra:8CAD"),
+        ("CC FABRI03", "8PEP0001CC", 11, "definida", False, "subregra:8PEP"),
+        ("CC FABRI03", "8POE0001CC", 11, "definida", False, "subregra:8POE"),
+        ("CC FABRI03", "8CAL0001CC", 11, "definida", False, "subregra:8CAL"),
         ("CC FABRI03", "8MEA0001CC", 4, "definida", False, "subregra:8MEA"),
+        ("CC FABRI03", "8ESL0001CC", 4, "definida", False, "subregra:8ESL"),
         ("CC FABRI03", "8MEP0001CC", 4, "pendente", True, "padrao_fabrica"),
         # CC FABRI01: sub-regras puras definidas + resíduo pendente
         ("CC FABRI01", "4PXD0001", 3, "definida", False, "subregra:4"),
         ("CC FABRI01", "2BJEQ4250X1800", 3, "definida", False, "subregra:2BJE"),
+        ("CC FABRI01", "2TPB0001CC", 3, "definida", False, "subregra:2TPB"),
         ("CC FABRI01", "2MET0001CC", 4, "definida", False, "subregra:2MET"),
+        ("CC FABRI01", "2RAT0001CC", 4, "definida", False, "subregra:2RAT"),
+        ("CC FABRI01", "2BAP0001CC", 4, "definida", False, "subregra:2BAP"),
         ("CC FABRI01", "2MEP0001CC", 3, "pendente", True, "padrao_fabrica"),
     ],
 )
@@ -200,3 +210,88 @@ def test_validar_contra_csv_sintetico_com_dilatacoes(tmp_path):
     assert res["sem_pendencias"]["exatas"] == 1
     assert res["sem_pendencias"]["dilatadas_manutencao"] == 1
     assert res["sem_pendencias"]["acuracia_sem_dilatadas_pct"] == 100.0
+
+
+@pytest.mark.parametrize(
+    ("fabrica", "codigo_item", "descricao", "especificacao", "data_ab", "prazo_esp", "status_esp", "pendente_esp"),
+    [
+        # CADEIRAS: OSSO prevalece; COMPENSADO/ASSENTO/*S4CC sem OSSO -> 15; BASE/BANCO -> 4
+        ("CADEIRAS", "2CAMG0008CCPP", "CADEIRA MANGUEZAL CARVALHO OSSO", "", None, 4, "definida", False),
+        ("CADEIRAS", "2COMP0001", "COMPENSADO ASSENTO CADEIRA", "OSSO FREIJO", None, 4, "definida", False),
+        ("CADEIRAS", "2COMPACADQ03CC", "COMPENSADO DO ASSENTO - CADEIRA DIQUE", "", None, 15, "definida", False),
+        ("CADEIRAS", "2BCVKESASS4CC", "ESTRUTURA BANCO VIKI", "", None, 15, "definida", False),
+        ("CADEIRAS", "2COMPLN1404CC", "COMPENSADO ASSENTO - BANCO LINA", "", None, 15, "definida", False),
+        ("CADEIRAS", "2BASE0001", "BASE CADEIRA GIRATORIA", "", None, 4, "definida", False),
+        # KIT: 5KIT + termos ambiente/AUTORIZADO -> 8; 5KIT sem termos (com descrição) -> 3; 5KITIN0 -> 3 pendente
+        ("KIT", "5KITOUR65VFPEG", "KIT MONTAGEM COZINHA GOURMET (CLIENTE)", "", None, 8, "definida", False),
+        ("KIT", "5KITLOS2LCWQ9J", "KIT MONTAGEM CLOSET (CLIENTE)", "", None, 8, "definida", False),
+        ("KIT", "5KITAUTJDYBY5Q", "KIT MONTAGEM AUTORIZADO ESPECIAL (CLIENTE)", "", None, 8, "definida", False),
+        ("KIT", "5KITCORP123456", "KIT MONTAGEM CORPORATIVO (CLIENTE)", "", None, 8, "definida", False),
+        ("KIT", "5KITOUTRO12345", "KIT MONTAGEM MESA DE JANTAR (CLIENTE)", "", None, 3, "definida", False),
+        ("KIT", "5KITIN00000001", "KIT DE MONTAGEM ASSISTENCIA TECNICA (CLIENTE)", "", None, 3, "pendente", True),
+        # PEZINHO: termos na descrição RIMA/TRAY/#PE DE APOIO -> 15; outros -> 5
+        ("PEZINHO", "2QUS0001CC", "PE RIMA MADEIRA FREIJO", "", None, 15, "definida", False),
+        ("PEZINHO", "2QUS0002CC", "ESTRUTURA TRAY LATERAL", "", None, 15, "definida", False),
+        ("PEZINHO", "2QUS0003CC", "#PE DE APOIO CENTRAL", "", None, 15, "definida", False),
+        ("PEZINHO", "2PEAXI0001", "PE AUXILIAR MADEIRA", "", None, 5, "definida", False),
+        # CAPAS LE: TAPETE INTERNO -> 4
+        ("CAPAS LE", "9TAP000001", "TAPETE INTERNO GAVETA COURO", "", None, 4, "definida", False),
+        ("CAPAS LE", "9CAPA00001", "CAPA POLTRONA TECIDO LISO", "", None, 6, "definida", False),
+        # AT MOVEIS: PLANO DE CORTE sem ACAB -> 0; PLANO DE CORTE ACAB -> 7 (ou 4 se 1CORTE000ACAB)
+        ("AT MOVEIS", "1OUTRO001", "PLANO DE CORTE MADEIRA", "", None, 0, "definida", False),
+        ("AT MOVEIS", "1OUTRO002", "PLANO DE CORTE ACABAMENTO", "", None, 7, "definida", False),
+        # CC FABRI03: heurística residual por descrição (#/AREZZO/FILO/CAMA/FECHAMENTO/LATERAIS -> 4; CADEIRA/PE TRASEIRO -> 11)
+        ("CC FABRI03", "8MEP0001CC", "#PE ESPECIAL MESA", "", None, 4, "pendente", True),
+        ("CC FABRI03", "8MEM0001CC", "LATERAIS MENORES MESA MISS", "", None, 4, "pendente", True),
+        ("CC FABRI03", "8MEP0002CC", "PE TRASEIRO CADEIRA ESPECIAL", "", None, 11, "pendente", True),
+        # UL-ALMOX05 e AT VIDRO: mudança de regime por dat_abert
+        ("UL-ALMOX05", "1TP0001MM", "", "", "2026-03-15", 15, "definida", False),
+        ("UL-ALMOX05", "1TP0001MM", "", "", "2026-05-31", 15, "definida", False),
+        ("UL-ALMOX05", "1TP0001MM", "", "", "2026-06-01", 5, "definida", False),
+        ("AT VIDRO", "1INSVDRAT001", "", "", "15/04/2026", 4, "definida", False),
+        ("AT VIDRO", "1INSVDRAT001", "", "", "01/06/2026", 3, "definida", False),
+    ],
+)
+def test_regras_condicionais_descricao_especificacao_e_periodo(
+    fabrica, codigo_item, descricao, especificacao, data_ab, prazo_esp, status_esp, pendente_esp
+):
+    res = prazos_producao.consultar_prazo_producao(
+        fabrica,
+        codigo_item,
+        descricao_item=descricao,
+        especificacao_item=especificacao,
+        data_abertura=data_ab,
+    )
+    assert res.prazo_du == prazo_esp
+    assert res.status == status_esp
+    assert res.pendente is pendente_esp
+
+
+def test_calcular_data_entrega_respeita_periodo_abertura():
+    # UL-ALMOX05 em 04/05/2026 (15 d.u.) vs 01/06/2026 (5 d.u.)
+    dt_mai = prazos_producao.calcular_data_entrega_producao("04/05/2026", "UL-ALMOX05", "1TP0001MM")
+    assert prazos_producao.contar_dias_uteis(date(2026, 5, 4), dt_mai) == 15
+
+    dt_jun = prazos_producao.calcular_data_entrega_producao("01/06/2026", "UL-ALMOX05", "1TP0001MM")
+    assert prazos_producao.contar_dias_uteis(date(2026, 6, 1), dt_jun) == 5
+
+
+def test_validar_contra_csv_sintetico_com_descricao_e_periodo(tmp_path):
+    csv_arq = tmp_path / "ordens_7cols.csv"
+    linhas = [
+        "num_ordem;cod_item;dat_entrega;dat_abert;cod_local_prod;den_item;des_espf_item",
+        # CADEIRAS COMPENSADO sem OSSO -> 15 d.u. (02/03 -> 23/03 = 15 d.u.)
+        "2001;2COMP0001;23/03/2026 00:00;02/03/2026 00:00;CADEIRAS;COMPENSADO ASSENTO CADEIRA;",
+        # CADEIRAS OSSO via des_espf_item -> 4 d.u. (02/03 -> 06/03 = 4 d.u.)
+        "2002;2COMP0002;06/03/2026 00:00;02/03/2026 00:00;CADEIRAS;COMPENSADO ASSENTO;OSSO FREIJO",
+        # UL-ALMOX05 Jan-Mai -> 15 d.u. (02/03 -> 23/03 = 15 d.u.)
+        "2003;1TP0001MM;23/03/2026 00:00;02/03/2026 00:00;UL-ALMOX05;TAMPO;",
+        # UL-ALMOX05 Jun-Dez -> 5 d.u. (01/06 -> 09/06 = 5 d.u. se houver feriado 04/06 Corpus Christi! Verificar com helper)
+        f"2004;1TP0001MM;{prazos_producao.calcular_data_entrega_producao('01/06/2026', 'UL-ALMOX05', '1TP0001MM').strftime('%d/%m/%Y')} 00:00;01/06/2026 00:00;UL-ALMOX05;TAMPO;",
+    ]
+    csv_arq.write_text("\n".join(linhas), encoding="latin1")
+
+    res = prazos_producao.validar_contra_csv(csv_arq, data_recente="2026-01-01")
+    assert res["validas"] == 4
+    assert res["exatas"] == 4
+    assert res["acuracia_exata_pct"] == 100.0

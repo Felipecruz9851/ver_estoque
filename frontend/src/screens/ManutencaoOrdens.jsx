@@ -111,18 +111,58 @@ function StatusBadge({ status }) {
   );
 }
 
+function formatarDataIsoCurta(iso) {
+  if (!iso || typeof iso !== "string") return "";
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
 function formatarSubregraResumo(sub) {
-  const prefs = Array.isArray(sub.prefixos) ? sub.prefixos.join(", ") : "";
-  const suf = sub.sufixo ? ` *${sub.sufixo}` : "";
-  const tam =
-    sub.len_min != null || sub.len_max != null
-      ? ` [${sub.len_min ?? ""}..${sub.len_max ?? ""} chars]`
-      : "";
-  const exc =
-    Array.isArray(sub.excluir_prefixos) && sub.excluir_prefixos.length > 0
-      ? ` (exceto ${sub.excluir_prefixos.join(", ")})`
-      : "";
-  return `${prefs}${suf}${tam}${exc}`;
+  const partesCodigo = [];
+  const prefs = Array.isArray(sub.prefixos) && sub.prefixos.length > 0 ? sub.prefixos.join(", ") : "";
+  if (prefs) partesCodigo.push(prefs);
+  if (sub.sufixo) partesCodigo.push(`*${sub.sufixo}`);
+  if (sub.len_min != null || sub.len_max != null) {
+    partesCodigo.push(`[${sub.len_min ?? ""}..${sub.len_max ?? ""} chars]`);
+  }
+  if (Array.isArray(sub.excluir_prefixos) && sub.excluir_prefixos.length > 0) {
+    partesCodigo.push(`(exceto ${sub.excluir_prefixos.join(", ")})`);
+  }
+  const blocoCodigo = partesCodigo.join(" ");
+
+  const partesDesc = [];
+  if (Array.isArray(sub.prefixos_descricao) && sub.prefixos_descricao.length > 0) {
+    partesDesc.push(`desc inicia com ${sub.prefixos_descricao.join(", ")}`);
+  }
+  if (Array.isArray(sub.termos_descricao) && sub.termos_descricao.length > 0) {
+    const alvo = sub.incluir_especificacao ? "desc/espf" : "desc";
+    partesDesc.push(`${alvo} ∈ [${sub.termos_descricao.join(", ")}]`);
+  }
+  if (Array.isArray(sub.excluir_termos_descricao) && sub.excluir_termos_descricao.length > 0) {
+    partesDesc.push(`sem [${sub.excluir_termos_descricao.join(", ")}]`);
+  }
+  const blocoDesc = partesDesc.join(" ");
+
+  const blocos = [];
+  if (blocoCodigo && (sub.prefixos_descricao?.length > 0 || sub.termos_descricao?.length > 0)) {
+    const op = String(sub.modo_combinacao || "AND").toUpperCase() === "OR" ? " OU " : " E ";
+    blocos.push(`${blocoCodigo}${op}${blocoDesc}`);
+  } else if (blocoCodigo) {
+    blocos.push(blocoDesc ? `${blocoCodigo} ${blocoDesc}` : blocoCodigo);
+  } else if (blocoDesc) {
+    blocos.push(blocoDesc);
+  }
+
+  if (sub.data_inicio || sub.data_fim) {
+    const ini = formatarDataIsoCurta(sub.data_inicio) || "...";
+    const fim = formatarDataIsoCurta(sub.data_fim) || "...";
+    blocos.push(`abertura ${ini}..${fim}`);
+  }
+  if (sub.somente_sem_descricao) {
+    blocos.push("(fallback sem descrição)");
+  }
+
+  return blocos.join(" • ") || "Regra condicional";
 }
 
 /**
@@ -717,7 +757,18 @@ function ModalRegrasPrazos({
       .filter((r) => {
         if (!q) return true;
         const subTxt = (r.subregras || [])
-          .map((s) => `${(s.prefixos || []).join(" ")} ${s.descricao || ""}`)
+          .map((s) =>
+            [
+              ...(s.prefixos || []),
+              s.sufixo || "",
+              ...(s.prefixos_descricao || []),
+              ...(s.termos_descricao || []),
+              ...(s.excluir_termos_descricao || []),
+              s.data_inicio || "",
+              s.data_fim || "",
+              s.descricao || "",
+            ].join(" ")
+          )
           .join(" ");
         const alvo = `${r.fabrica} ${r.status} ${r.observacao} ${r.motivo_pendencia || ""} ${subTxt}`.toUpperCase();
         return alvo.includes(q);
@@ -907,12 +958,19 @@ function ModalRegrasPrazos({
                                             className="p-1.5 rounded-xs bg-[#F8F8F8] border border-[#EAEAEA] text-[11px]"
                                           >
                                             <div className="flex items-center justify-between gap-2">
-                                              <span className="font-mono font-semibold text-[#1A1A1A]">
+                                              <span className="font-mono font-semibold text-[#1A1A1A] break-words">
                                                 {formatarSubregraResumo(sub)}
                                               </span>
-                                              <span className="font-mono font-bold text-[#8B5A2B] shrink-0">
-                                                {sub.prazo_du} d.u.
-                                              </span>
+                                              <div className="flex items-center gap-1.5 shrink-0">
+                                                {sub.status === "pendente" && (
+                                                  <span className="px-1.5 py-0.2 rounded-xs bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/40 text-[9px] font-semibold uppercase">
+                                                    provisório
+                                                  </span>
+                                                )}
+                                                <span className="font-mono font-bold text-[#8B5A2B]">
+                                                  {sub.prazo_du} d.u.
+                                                </span>
+                                              </div>
                                             </div>
                                             {sub.descricao && (
                                               <p className="text-[10px] text-[#555555] mt-0.5">
@@ -1014,7 +1072,8 @@ function ModalRegrasPrazos({
                             1. Status de Manutenção das Ordens
                           </h3>
                           <span className="text-[11px] text-[#757575]">
-                            Comparação entre <strong>Entrega Atual</strong> e <strong>Data Sugerida</strong>
+                            Comparação entre <strong>máx(Entrega Atual, Data Ref)</strong> e o{" "}
+                            <strong>Limite Teórico</strong> da cadeia
                           </span>
                         </div>
                         <div className="overflow-x-auto">
@@ -1032,10 +1091,10 @@ function ModalRegrasPrazos({
                                   <StatusBadge status="PODE_POSTERGAR" />
                                 </td>
                                 <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap text-[#245D31]">
-                                  Entrega Atual &lt; Data Sugerida (+N d.u.)
+                                  Limite Teórico &gt; máx(Entrega Atual, Hoje) (+N d.u., sem 2030)
                                 </td>
                                 <td className="px-3 py-2.5 text-[#424242] leading-relaxed">
-                                  A necessidade mais urgente que consome esta OP só exige o componente em data posterior à programada.
+                                  A necessidade mais urgente que consome esta OP só exige o componente em data <strong>futura</strong> posterior tanto à Entrega Atual quanto à Data Ref (sem elos 2030 na cadeia).
                                   Mesmo que a OP esteja marcada como <span className="px-1 py-0.2 rounded-xs bg-[#B84A39] text-white text-[9px] font-bold">ATRASO</span> hoje,{" "}
                                   <strong>pode ser reprogramada (postergada) até a Data Sugerida</strong> sem atrasar os pedidos pais.
                                 </td>
@@ -1045,10 +1104,10 @@ function ModalRegrasPrazos({
                                   <StatusBadge status="CRITICA" />
                                 </td>
                                 <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap text-[#B84A39]">
-                                  Entrega Atual &gt; Data Sugerida (-N d.u.)
+                                  Limite Teórico &lt; máx(Entrega Atual, Hoje) ou Cadeia 2030 (-N / 0 d.u.)
                                 </td>
                                 <td className="px-3 py-2.5 text-[#424242] leading-relaxed">
-                                  A entrega atual da OP está <strong>depois</strong> da data necessária pela ordem consumidora (ou o limite teórico já venceu e assumiu o piso de hoje).{" "}
+                                  A entrega atual está depois da necessidade teórica, o limite teórico já venceu frente à Data Ref, a OP está em atraso sem folga futura, ou há consumidor <span className="px-1 py-0.2 rounded-xs bg-[#8B5A2B] text-white text-[9px] font-bold">2030</span> acima na cadeia (nunca posterga).{" "}
                                   <strong>Ação:</strong> antecipar ou priorizar a produção para não comprometer o gargalo acima na estrutura.
                                 </td>
                               </tr>
@@ -1057,10 +1116,10 @@ function ModalRegrasPrazos({
                                   <StatusBadge status="MANTER" />
                                 </td>
                                 <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap text-[#424242]">
-                                  Entrega Atual = Data Sugerida (0 d.u.)
+                                  Entrega Atual = Limite Teórico ≥ Hoje (0 d.u., sem 2030)
                                 </td>
                                 <td className="px-3 py-2.5 text-[#424242] leading-relaxed">
-                                  A data programada coincide exatamente com a menor necessidade real da cadeia (ou após aplicar o piso operacional de hoje).{" "}
+                                  A data programada coincide exatamente com a menor necessidade real da cadeia a partir de hoje, sem atraso nem cadeia 2030.{" "}
                                   <strong>Ação:</strong> manter a programação atual.
                                 </td>
                               </tr>
@@ -1268,15 +1327,15 @@ function ModalRegrasPrazos({
                             </div>
                             <div className="space-y-1">
                               <span className="font-semibold text-[#1A1A1A] block">Variação (d.u.)</span>
-                              Diferença em <strong>dias úteis</strong> (calendário fabril descontando fins de semana e <code>feriados.txt</code>) entre <em>Entrega Atual</em> e <em>Data Sugerida</em>:
+                              Diferença em <strong>dias úteis</strong> (descontando fins de semana e <code>feriados.txt</code>) entre a base efetiva <code className="font-mono bg-[#F5F5F5] px-1 rounded-xs">máx(Entrega Atual, Data Ref)</code> e o <em>Limite Teórico</em> (limitada a <code className="font-mono bg-[#F5F5F5] px-1 rounded-xs">≤ 0</code> em cadeia 2030):
                               <div className="flex flex-wrap items-center gap-3 pt-0.5 font-mono">
                                 <span className="inline-flex items-center gap-1 font-semibold text-[#245D31]">
-                                  <Icon name="trending_up" className="w-3.5 h-3.5" />+5 d.u. (folga)
+                                  <Icon name="trending_up" className="w-3.5 h-3.5" />+5 d.u. (folga real)
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-semibold text-[#B84A39]">
                                   <Icon name="trending_down" className="w-3.5 h-3.5" />-3 d.u. (antecipar)
                                 </span>
-                                <span className="text-[#555555]">0 d.u. (no prazo)</span>
+                                <span className="text-[#555555]">0 d.u. (na data / crítico)</span>
                               </div>
                             </div>
                           </div>
