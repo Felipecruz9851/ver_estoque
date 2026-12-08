@@ -201,3 +201,162 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   flex-wrap: balance;
   align-items: safe center;
 }
+
+/* Controles de formulário consistentes com a marca Líder Design (Configuração de Fábricas) */
+.config-fabricas-form {
+  accent-color: #8B5A2B;
+}
+
+.config-fabricas-form input[type="checkbox"],
+.config-fabricas-form input[type="radio"] {
+  accent-color: #8B5A2B;
+}
+
+@supports not (accent-color: #8B5A2B) {
+  .config-fabricas-form .config-check-input {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .config-fabricas-form .config-check-label {
+    position: relative;
+    padding-inline-start: 1.6rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .config-fabricas-form .config-check-label > .config-check-text::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.15rem;
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid #767676;
+    background: #FFFFFF;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .config-fabricas-form input[type="radio"].config-check-input + .config-check-label > .config-check-text::before {
+    border-radius: 9999px;
+  }
+
+  .config-fabricas-form input[type="checkbox"].config-check-input + .config-check-label > .config-check-text::before {
+    border-radius: 2px;
+  }
+
+  .config-fabricas-form .config-check-input:focus-visible + .config-check-label > .config-check-text::before {
+    outline: 2px solid #8B5A2B;
+    outline-offset: 2px;
+  }
+
+  .config-fabricas-form input[type="checkbox"].config-check-input:checked + .config-check-label > .config-check-text::before {
+    background-color: #8B5A2B;
+    border-color: #8B5A2B;
+  }
+
+  .config-fabricas-form input[type="checkbox"].config-check-input:checked + .config-check-label > .config-check-text::after {
+    content: "✓";
+    position: absolute;
+    inset-inline-start: 0.18rem;
+    top: 0.16rem;
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.72rem;
+    line-height: 1;
+  }
+
+  .config-fabricas-form input[type="radio"].config-check-input:checked + .config-check-label > .config-check-text::before {
+    border-color: #8B5A2B;
+  }
+
+  .config-fabricas-form input[type="radio"].config-check-input:checked + .config-check-label > .config-check-text::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0.25rem;
+    top: 0.4rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background-color: #8B5A2B;
+  }
+}
+
+/* Tabela responsiva com cabeçalhos sticky e adaptação por @container */
+.responsive-table {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.responsive-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.responsive-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.responsive-table tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+@container (width < 420px) {
+  .responsive-table table,
+  .responsive-table thead,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table th,
+  .responsive-table td {
+    display: block;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tbody tr {
+    margin-block-end: 0.625rem;
+    border: 1px solid #EAEAEA;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .responsive-table tbody th[scope="row"] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    border-bottom: 1px solid #EAEAEA;
+  }
+
+  .responsive-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-block: 0.4rem;
+  }
+
+  .responsive-table tbody td::before {
+    content: attr(data-label) ": ";
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #757575;
+  }
+}

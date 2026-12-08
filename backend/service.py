@@ -20,7 +20,7 @@ import pandas as pd
 import polars as pl
 
 if __package__:
-    from . import manutencao_ordens, prazos_producao, scraper, settings
+    from . import comportamento_fabricas, manutencao_ordens, prazos_producao, scraper, settings
     from .calculo import calc_data, filtrar_estoque_valido, parse_numero_br_series, sanitizar_dataframe
     from .snapshots import carregar_snapshot, data_snapshot, obter_metadados_snapshot, sincronizar_snapshots_remotos
 else:
@@ -30,6 +30,7 @@ else:
     _backend_dir = str(Path(__file__).resolve().parent)
     if _backend_dir not in sys.path:
         sys.path.insert(0, _backend_dir)
+    import comportamento_fabricas
     import manutencao_ordens
     import prazos_producao
     import scraper
@@ -4987,6 +4988,13 @@ def exportar_resumo_faltantes_excel(
 # ==============================================================================
 
 
+def _invalidar_cache_manutencao() -> None:
+    """Invalida apenas o cache em memória da avaliação de Manutenção de Ordens."""
+    global _global_cache_manutencao_ordens
+    with _global_cache_lock:
+        _global_cache_manutencao_ordens = None
+
+
 def _obter_avaliacao_manutencao(recarregar: bool = False) -> Dict[str, Any]:
     """Retorna ou calcula a avaliação completa de manutenção de ordens (com cache em memória)."""
     global _global_cache_manutencao_ordens, _cache_raw_dfs
@@ -5007,11 +5015,13 @@ def _obter_avaliacao_manutencao(recarregar: bool = False) -> Dict[str, Any]:
         _cache_raw_dfs = raw_dfs
 
     divisao = carregar_divisao_fabricas()
+    cfg_fabricas = comportamento_fabricas.carregar_configuracao_fabricas()
     avaliacao = manutencao_ordens.avaliar_manutencao_ordens(
         raw_ordens=raw_dfs.get("ordens"),
         raw_cons=raw_dfs.get("cons"),
         raw_estoque=raw_dfs.get("estoque"),
         divisao_fabricas=divisao,
+        config_fabricas=cfg_fabricas,
     )
     with _global_cache_lock:
         _global_cache_manutencao_ordens = avaliacao
@@ -5094,6 +5104,48 @@ def obter_regras_prazos_producao(session_id: Optional[str] = None) -> Dict[str, 
         "margem_expedicao_dias": int(getattr(settings, "MARGEM_EXPEDICAO_DIAS", 1)),
         "session_id": str(session_id or "default"),
     }
+
+
+def _listar_locais_snapshot_para_config() -> List[str]:
+    locais: List[str] = []
+    if _global_cache_manutencao_ordens is not None:
+        locais.extend(_global_cache_manutencao_ordens.get("locais_disponiveis") or [])
+    else:
+        locais.extend(_enriquecimento.get("local_prod", {}).values())
+    return locais
+
+
+def obter_configuracao_fabricas(session_id: Optional[str] = None) -> Dict[str, Any]:
+    """Retorna todas as fábricas com suas regras atuais de comportamento (sequencial/paralela/2030)."""
+    divisao = carregar_divisao_fabricas()
+    locais_snap = _listar_locais_snapshot_para_config()
+    dados = comportamento_fabricas.listar_fabricas_com_configuracao(
+        divisao_fabricas=divisao,
+        locais_snapshot=locais_snap,
+    )
+    dados["session_id"] = str(session_id or "default")
+    return dados
+
+
+def salvar_configuracao_fabricas(
+    regras: Dict[str, Dict[str, Any]],
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Persiste as regras de comportamento das fábricas e invalida o cache da manutenção."""
+    comportamento_fabricas.salvar_configuracao_fabricas(regras)
+    _invalidar_cache_manutencao()
+    dados = obter_configuracao_fabricas(session_id=session_id)
+    dados["status"] = "ok"
+    return dados
+
+
+def restaurar_configuracao_fabricas_padrao(session_id: Optional[str] = None) -> Dict[str, Any]:
+    """Restaura o comportamento padrão das fábricas (ex.: PES ACABA paralela) e invalida o cache."""
+    comportamento_fabricas.restaurar_padrao_fabricas()
+    _invalidar_cache_manutencao()
+    dados = obter_configuracao_fabricas(session_id=session_id)
+    dados["status"] = "ok"
+    return dados
 
 
 if __name__ == "__main__":

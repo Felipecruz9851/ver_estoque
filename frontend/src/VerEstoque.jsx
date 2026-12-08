@@ -27,6 +27,9 @@ const ResumoFaltantes = lazy(() => import("./screens/ResumoFaltantes"));
 const ResumoPedido = lazy(() => import("./screens/ResumoPedido"));
 const DetalhamentoInsumos = lazy(() => import("./screens/DetalhamentoInsumos"));
 const ManutencaoOrdens = lazy(() => import("./screens/ManutencaoOrdens"));
+const ConfiguracaoFabricas = lazy(() =>
+  import("./screens/ConfiguracaoFabricas")
+);
 const SimuladorModal = lazy(() => import("./components/SimuladorModal"));
 const ModalFiltroFabricaLocal = lazy(() =>
   import("./components/ModalFiltroFabricaLocal")
@@ -44,6 +47,7 @@ const TITULOS_TELA = {
   resumo: "Resumo do Pedido",
   detalhes: "Detalhamento de Insumos",
   manutencao: "Manutenção de Ordens",
+  manutencao_config: "Configuração de Fábricas",
 };
 
 const MANUT_FILTROS_INICIAIS = {
@@ -294,6 +298,7 @@ export default function VerEstoque() {
   const [manutCarregandoMais, setManutCarregandoMais] = useState(false);
   const [manutErro, setManutErro] = useState("");
   const [manutExportando, setManutExportando] = useState(false);
+  const [manutConfigResumo, setManutConfigResumo] = useState(null);
 
   // Fecha menu de coluna ao clicar fora
   useEffect(() => {
@@ -1122,6 +1127,9 @@ export default function VerEstoque() {
           setManutLocaisPadrao(res.locais_padrao_componentes);
         }
         if (res.divisao_fabricas) setManutDivisaoFabricas(res.divisao_fabricas);
+        if (res.config_fabricas_resumo) {
+          setManutConfigResumo(res.config_fabricas_resumo);
+        }
         if (res.data_carga) setDataCarga(res.data_carga);
         if (res.snapshot) setSnapshotNome(res.snapshot);
         if (res.session_id) setSessionId(res.session_id);
@@ -1516,6 +1524,20 @@ export default function VerEstoque() {
               onExportar={handleExportarManutencao}
               onCarregarMais={() => carregarManutencaoOrdens(false, manutPage + 1, false)}
               onAbrirModalFiltroLocal={handleAbrirModalFiltroLocalManut}
+              onAbrirConfigFabricas={() => setTelaAtiva("manutencao_config")}
+              configResumo={manutConfigResumo}
+              mostrarToast={mostrarToast}
+            />
+          )}
+
+          {telaAtiva === "manutencao_config" && (
+            <ConfiguracaoFabricas
+              onVoltar={() => setTelaAtiva("manutencao")}
+              onConfigSalva={(dados) => {
+                if (dados?.resumo) setManutConfigResumo(dados.resumo);
+                setTelaAtiva("manutencao");
+                carregarManutencaoOrdens(true, 0, false);
+              }}
               mostrarToast={mostrarToast}
             />
           )}

@@ -2,7 +2,7 @@
 modulo: "main.py"
 tipo: "backend"
 linguagem: "python"
-data_atualizacao: 2026-12-07
+data_atualizacao: 2026-12-08
 tags: [codigo, backend, python, fastapi, api, uvicorn]
 ---
 
@@ -16,7 +16,7 @@ tags: [codigo, backend, python, fastapi, api, uvicorn]
 * `cache_control_middleware(request, call_next)`: Define `Cache-Control: public, max-age=31536000, immutable` para `/assets/*` (status 200) e `Cache-Control: no-cache` para `/` e `/ver_estoque`.
 * `GZipMiddleware`: Compressão HTTP automática (`minimum_size=1000`, `compresslevel=5`) para payloads JSON e assets.
 * `_resolver_session_id(request, response)`: Extrai o identificador de sessão válido a partir do cookie ou header `x-session-id`, gerando fallback `httponly=True`.
-* `_executar(method, payload, session_id)`: Despachante interno de métodos RPC (`obter_estoque_itens_finais`, `obter_detalhes_item_final`, `obter_resumo_pedido`, `obter_matriz_faltantes_producao` com `slim=True`, `obter_manutencao_ordens`, `obter_detalhe_manutencao_ordem`, `exportar_manutencao_ordens_excel`, `obter_regras_prazos_producao`, `simular_pedidos`, etc.) para o serviço de domínio.
+* `_executar(method, payload, session_id)`: Despachante interno de métodos RPC (`obter_estoque_itens_finais`, `obter_detalhes_item_final`, `obter_resumo_pedido`, `obter_matriz_faltantes_producao` com `slim=True`, `obter_manutencao_ordens`, `obter_detalhe_manutencao_ordem`, `exportar_manutencao_ordens_excel`, `obter_regras_prazos_producao`, `obter_configuracao_fabricas`, `salvar_configuracao_fabricas`, `restaurar_configuracao_fabricas_padrao`, `simular_pedidos`, etc.) para o serviço de domínio.
 * `call_method(method, req, request, response)`: Endpoint POST `/ver_estoque/api/call/{method}` que recebe payloads JSON e executa as regras em isolamento de sessão.
 * `snapshots()` / `sync_snapshots(forcar)`: Endpoints REST `/api/snapshots` para consulta e sincronização manual sob demanda da base remota.
 * `main()`: Ponto de entrada CLI para subida do servidor ASGI Uvicorn na porta e host definidos nas configurações.

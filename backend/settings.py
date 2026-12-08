@@ -21,6 +21,7 @@ OC_CACHE_FILE = DATA_DIR / "oc_abertas_cache.pkl"
 OC_CACHE_TTL_SECONDS = int(os.environ.get("VER_ESTOQUE_OC_CACHE_TTL", str(60 * 30)))  # 30 min
 TECIDOS_CUSTOMIZADOS_CACHE_FILE = DATA_DIR / "tecidos_customizados_cache.pkl"
 DIVISAO_FABRICAS_FILE = DATA_DIR / "DIVISAO_FABRICAS.json"
+COMPORTAMENTO_FABRICAS_FILE = DATA_DIR / "COMPORTAMENTO_FABRICAS.json"
 TECIDOS_CUSTOMIZADOS_URL = os.environ.get(
     "VER_ESTOQUE_TECIDOS_CUSTOMIZADOS_URL", "http://192.168.0.6/pcp/tecidos_customizados3.php"
 )

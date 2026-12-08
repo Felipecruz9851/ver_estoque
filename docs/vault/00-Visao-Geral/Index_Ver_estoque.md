@@ -1,7 +1,7 @@
 ---
 projeto: "Ver_estoque"
 data_criacao: 2026-10-29
-data_atualizacao: 2026-11-05
+data_atualizacao: 2026-12-08
 status: ativo
 tags: [index, arquitetura, ver-estoque, pcp, logistica, estoque]
 ---
@@ -65,6 +65,7 @@ graph TD
 * [[01-Frontend-UI/Main_Montagem_React|Main_Montagem_React]]: Ponto de montagem React 18, StrictMode e tema visual Tailwind.
 * [[01-Frontend-UI/VerEstoque_Componente|VerEstoque_Componente]]: Interface principal, tabela infinita, filtros, simulação de pedidos e modais gerenciais.
 * [[01-Frontend-UI/Tela_Manutencao_Ordens|Tela_Manutencao_Ordens]]: Tela gerencial de Manutenção de Ordens de Componentes com KPIs, filtros, drill-down multinível e tabela de prazos.
+* [[01-Frontend-UI/Tela_Configuracao_Fabricas|Tela_Configuracao_Fabricas]]: Tela dedicada de configuração de comportamento das fábricas (programação sequencial vs. paralela, comportamento 2030 e offset em dias úteis).
 * [[01-Frontend-UI/API_Client_Frontend|API_Client_Frontend]]: Camada cliente HTTP para invocação RPC e transporte seguro de sessão.
 
 ### 02 - Backend (API e Serviços)
@@ -83,6 +84,7 @@ graph TD
 * [[03-Dominio-Calculos/Prazos_Producao_Por_Fabrica|Prazos_Producao_Por_Fabrica]]: Consulta, cálculo e validação de prazos de produção por local (`cod_local_prod`) e código do item (`cod_item`) em dias úteis.
 * [[03-Dominio-Calculos/Pendencias_Prazos_Producao|Pendencias_Prazos_Producao]]: Lista priorizada de pendências e ambiguidades de lead time levantadas contra `relatorio ordens.csv`.
 * [[03-Dominio-Calculos/Manutencao_Ordens_Componentes|Manutencao_Ordens_Componentes]]: Avaliação multinível top-down (com estoque FIFO e desdobramento de lote) para manutenção de ordens de componentes.
+* [[03-Dominio-Calculos/Comportamento_Fabricas|Comportamento_Fabricas]]: Persistência e regras por fábrica para programação sequencial/paralela e tratamento de OPs em `2030` na Manutenção de Ordens.
 
 ### 04 - Infraestrutura e Dados
 * [[04-Infra-Dados/Snapshots_Parquet_Estoque|Snapshots_Parquet_Estoque]]: Repositório de dados em `./backend/data/snapshots/` com paridade entre Pickle e Parquet colunar.
