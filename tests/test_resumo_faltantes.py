@@ -126,20 +126,54 @@ def test_prioridade_2030_fila_e_filtro_abertura():
     qtd_2030 = int(mask_2030.sum())
     assert qtd_2030 > 0, "snapshot sem OPs em 2030 para validar prioridade"
 
-    # Todos os itens com abertura em 2030 devem ocupar as primeiras posições da fila
+    # Todos os itens com abertura em 2030 devem ocupar as primeiras posições da fila FIFO
     assert bool(mask_2030.iloc[:qtd_2030].all())
     assert not bool(mask_2030.iloc[qtd_2030:].any())
 
-    # Filtro por abertura_op com data_fim anterior a 2030 deve incluir os itens 2030 (atraso),
-    # mantendo a exibicao da pagina ordenada cronologicamente por Data de Abertura
-    res_filt = service.analisar_itens_finais(
+    # 1. Padrão (filtro_2030='todos' / omitido): período estrito
+    res_ate_2026 = service.analisar_itens_finais(
         filtros={"tipo_data": "abertura_op", "data_fim": "2026-12-31"},
         page=0,
         page_size=20000,
         session_id="t_prio_2030",
     )
-    assert res_filt["metricas"]["total_itens_finais"] >= qtd_2030
-    itens_exib = res_filt["itens"]
+    datas_ate_2026 = [
+        datetime.strptime(it["data_abertura"], "%d/%m/%Y")
+        for it in res_ate_2026["itens"]
+        if it.get("data_abertura")
+    ]
+    assert datas_ate_2026
+    assert all(dt <= datetime(2026, 12, 31) for dt in datas_ate_2026)
+    assert not any(dt.year == 2030 for dt in datas_ate_2026)
+
+    # Cenário reportado: Abertura OP >= 27/12/2030 -> Vazio não pode vazar itens de 2030 anteriores
+    res_desde_2712 = service.analisar_itens_finais(
+        filtros={"tipo_data": "abertura_op", "data_inicio": "2030-12-27"},
+        page=0,
+        page_size=20000,
+        session_id="t_prio_2030",
+    )
+    datas_desde_2712 = [
+        datetime.strptime(it["data_abertura"], "%d/%m/%Y")
+        for it in res_desde_2712["itens"]
+        if it.get("data_abertura")
+    ]
+    assert datas_desde_2712
+    assert all(dt >= datetime(2030, 12, 27) for dt in datas_desde_2712)
+
+    # 2. Modo explícito 'incluir_fora_periodo': inclui os itens 2030 mantendo exibição cronológica
+    res_inc = service.analisar_itens_finais(
+        filtros={
+            "tipo_data": "abertura_op",
+            "data_fim": "2026-12-31",
+            "filtro_2030": "incluir_fora_periodo",
+        },
+        page=0,
+        page_size=20000,
+        session_id="t_prio_2030",
+    )
+    assert res_inc["metricas"]["total_itens_finais"] == res_ate_2026["metricas"]["total_itens_finais"] + qtd_2030
+    itens_exib = res_inc["itens"]
     assert sum(1 for it in itens_exib if str(it.get("data_abertura") or "").endswith("2030")) == qtd_2030
 
     datas_exib = [
@@ -149,6 +183,71 @@ def test_prioridade_2030_fila_e_filtro_abertura():
     ]
     assert datas_exib == sorted(datas_exib)
     assert datas_exib[0].year < 2030
+
+    # 3. Modo 'excluir_2030': remove todas as OPs com abertura em 2030
+    res_exc = service.analisar_itens_finais(
+        filtros={"filtro_2030": "excluir_2030"},
+        page=0,
+        page_size=20000,
+        session_id="t_prio_2030",
+    )
+    assert not any(str(it.get("data_abertura") or "").endswith("2030") for it in res_exc["itens"])
+
+    # 4. Modo 'apenas_2030': sem período retorna todos os 2030; com data_inicio respeita o período
+    res_so = service.analisar_itens_finais(
+        filtros={"filtro_2030": "apenas_2030"},
+        page=0,
+        page_size=20000,
+        session_id="t_prio_2030",
+    )
+    assert res_so["metricas"]["total_itens_finais"] == qtd_2030
+    assert all(str(it.get("data_abertura") or "").endswith("2030") for it in res_so["itens"])
+
+    res_so_2712 = service.analisar_itens_finais(
+        filtros={
+            "tipo_data": "abertura_op",
+            "data_inicio": "2030-12-27",
+            "filtro_2030": "apenas_2030",
+        },
+        page=0,
+        page_size=20000,
+        session_id="t_prio_2030",
+    )
+    datas_so_2712 = [
+        datetime.strptime(it["data_abertura"], "%d/%m/%Y")
+        for it in res_so_2712["itens"]
+        if it.get("data_abertura")
+    ]
+    assert datas_so_2712
+    assert all(dt.year == 2030 and dt >= datetime(2030, 12, 27) for dt in datas_so_2712)
+
+    # 5. Propagação em escopo filtrado e em obter_resumo_faltantes
+    escopo_norm = service._extrair_filtros_escopo_abatimento(
+        {"tipo_data": "abertura_op", "data_inicio": "2030-12-27", "filtro_2030": "excluir_2030"}
+    )
+    assert escopo_norm.get("filtro_2030") == "excluir_2030"
+
+    res_falt_2712 = service.obter_resumo_faltantes(
+        {
+            "visao": "por_item_pedido",
+            "tipo_data": "abertura_op",
+            "data_inicio": "2030-12-27",
+            "escopo_abatimento": "filtrado",
+        },
+        session_id="t_prio_2030",
+    )
+    for grp in res_falt_2712.get("grupos_por_local_item") or []:
+        for it in grp.get("itens") or []:
+            if it.get("data_abertura"):
+                assert datetime.strptime(it["data_abertura"], "%d/%m/%Y") >= datetime(2030, 12, 27)
+
+    res_falt_exc = service.obter_resumo_faltantes(
+        {"visao": "por_item_pedido", "filtro_2030": "excluir_2030"},
+        session_id="t_prio_2030",
+    )
+    for grp in res_falt_exc.get("grupos_por_local_item") or []:
+        for it in grp.get("itens") or []:
+            assert not str(it.get("data_abertura") or "").endswith("2030")
 
 
 def test_analisar_todas_ops_inclui_kit_5KITASAH1FEB11_sem_dupla_contagem():

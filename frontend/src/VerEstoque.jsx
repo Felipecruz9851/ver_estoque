@@ -180,6 +180,7 @@ export default function VerEstoque() {
   const [filtroDataInicio, setFiltroDataInicio] = useState("");
   const [filtroDataFim, setFiltroDataFim] = useState("");
   const [filtroTipoData, setFiltroTipoData] = useState("abertura_op"); // 'abertura_op' | 'entrega_pedido'
+  const [filtro2030, setFiltro2030] = useState("todos"); // 'todos' | 'incluir_fora_periodo' | 'excluir_2030' | 'apenas_2030'
   const [filtroApenasSimulados, setFiltroApenasSimulados] = useState(false);
   const [filtroTodasOps, setFiltroTodasOps] = useState(false);
   const [filtroEscopoAbatimento, setFiltroEscopoAbatimento] = useState("global"); // 'global' | 'filtrado'
@@ -375,6 +376,7 @@ export default function VerEstoque() {
             data_inicio: filtroDataInicio,
             data_fim: filtroDataFim,
             tipo_data: filtroTipoData,
+            filtro_2030: filtro2030,
           },
           page: paginaDestino,
           page_size: pageSize,
@@ -450,6 +452,7 @@ export default function VerEstoque() {
       filtroDataInicio,
       filtroDataFim,
       filtroTipoData,
+      filtro2030,
       pageSize,
       mostrarToast,
     ]
@@ -474,6 +477,7 @@ export default function VerEstoque() {
     filtroDataInicio,
     filtroDataFim,
     filtroTipoData,
+    filtro2030,
   ]);
 
   // Infinite Scroll via IntersectionObserver (30 linhas antes do fim)
@@ -655,6 +659,7 @@ export default function VerEstoque() {
           data_inicio: filtroDataInicio,
           data_fim: filtroDataFim,
           tipo_data: filtroTipoData,
+          filtro_2030: filtro2030,
         },
       });
       if (res && res.erro) throw new Error(res.erro);
@@ -681,6 +686,7 @@ export default function VerEstoque() {
     data_inicio: filtroDataInicio,
     data_fim: filtroDataFim,
     tipo_data: filtroTipoData,
+    filtro_2030: filtro2030,
     col_filtros: colFiltros,
   });
 
@@ -832,6 +838,7 @@ export default function VerEstoque() {
     data_inicio: filtroDataInicio,
     data_fim: filtroDataFim,
     tipo_data: filtroTipoData,
+    filtro_2030: filtro2030,
   });
 
   const carregarFaltantes = async (forcarRecarga = false) => {
@@ -886,6 +893,7 @@ export default function VerEstoque() {
     filtroDataInicio,
     filtroDataFim,
     filtroTipoData,
+    filtro2030,
     debouncedColFiltrosKey,
   ]);
 
@@ -1041,6 +1049,7 @@ export default function VerEstoque() {
     setFiltroEscopoAbatimento("global");
     setFiltroDataInicio("");
     setFiltroDataFim("");
+    setFiltro2030("todos");
     setColFiltros({});
   };
 
@@ -1056,6 +1065,7 @@ export default function VerEstoque() {
     filtroEscopoAbatimento === "filtrado" ||
     Boolean(filtroDataInicio) ||
     Boolean(filtroDataFim) ||
+    filtro2030 !== "todos" ||
     Object.values(colFiltros).some((v) => Boolean(v && v.trim()));
 
   const handleAbrirModalFiltroLocal = () => {
@@ -1341,6 +1351,8 @@ export default function VerEstoque() {
             setFiltroDataInicio={setFiltroDataInicio}
             filtroDataFim={filtroDataFim}
             setFiltroDataFim={setFiltroDataFim}
+            filtro2030={filtro2030}
+            setFiltro2030={setFiltro2030}
             filtroBaixa={filtroBaixa}
             setFiltroBaixa={setFiltroBaixa}
             filtroTipo={filtroTipo}
@@ -1422,6 +1434,8 @@ export default function VerEstoque() {
               setFiltroDataInicio={setFiltroDataInicio}
               filtroDataFim={filtroDataFim}
               setFiltroDataFim={setFiltroDataFim}
+              filtro2030={filtro2030}
+              setFiltro2030={setFiltro2030}
               onAbrirModalFiltroLocal={handleAbrirModalFiltroLocal}
               onAbrirModalFiltroFamilia={handleAbrirModalFiltroFamilia}
               limparFiltros={limparFiltros}

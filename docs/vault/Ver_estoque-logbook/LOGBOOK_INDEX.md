@@ -2,7 +2,7 @@
 
 | Data | Foco Principal | Status Final | Nota Diária |
 | :--- | :--- | :--- | :--- |
-| 2026-12-08 | Tela de Configuração de Comportamento das Fábricas (`./frontend/src/screens/ConfiguracaoFabricas.jsx`) e suporte sequencial/paralelo e adoção de abertura do pai para OPs `2030` no motor (`./backend/comportamento_fabricas.py`, `./backend/manutencao_ordens.py`, `162 passed`, `oxlint` 0 erros, build Vite OK) | CONCLUIDO | [[2026-12-08]] |
+| 2026-12-08 | Tela de Configuração de Comportamento das Fábricas (`./frontend/src/screens/ConfiguracaoFabricas.jsx`), suporte sequencial/paralelo e regra 2030 no motor (`./backend/comportamento_fabricas.py`, `./backend/manutencao_ordens.py`) e filtro de período estrito com seletor explícito **Ordens 2030** (`./backend/service.py`, `DisponibilidadeEstoque.jsx`, `ResumoFaltantes.jsx`, `34 passed`, `oxlint` 0 erros, build Vite OK) | CONCLUIDO | [[2026-12-08]] |
 | 2026-12-07 | Revisão das regras de prazos com código, descrição, especificação e período (`./backend/prazos_producao.py` calibrado em `177.761` ordens, propagação em `./backend/manutencao_ordens.py`, UI `ManutencaoOrdens.jsx` e `177 passed` no `pytest`) | CONCLUIDO | [[2026-12-07]] |
 | 2026-12-04 | Correção do filtro por família que excluía itens simulados | CONCLUIDO | [[2026-12-04]] |
 | 2026-11-26 | Exclusão de saldo de estoque do local `TERCEIROS` (preservando metadados e locais com hífen como `UL-ALMOX05`) e invalidação versionada de `_cons_calculado.parquet` via `_cons_calculado.meta.json` | CONCLUIDO | [[2026-11-26]] |

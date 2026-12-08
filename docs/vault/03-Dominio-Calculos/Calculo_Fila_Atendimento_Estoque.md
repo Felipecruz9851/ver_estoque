@@ -1,7 +1,7 @@
 ---
 modulo: "Calculo_Fila_Atendimento_Estoque"
 tipo: "dominio"
-data_atualizacao: 2026-11-26
+data_atualizacao: 2026-12-08
 tags: [regras-negocio, calculo, parametros, estoque, fifo, atendimento, multinivel, mrp]
 ---
 
@@ -19,7 +19,7 @@ tags: [regras-negocio, calculo, parametros, estoque, fifo, atendimento, multiniv
   - **Prioridade Máxima para OPs com Data em `2030` (Itens em Atraso):**
     - Ordens de produção com `Data de Abertura` no ano `2030` representam itens em atraso / prioridade máxima no ERP e devem ser atendidas primeiro.
     - Na ordenação global de `_obter_fila_calculada`, recebem chave prioritária (`_prioridade_2030 = 0` vs. `1`), posicionando-se no **topo da fila** antes das datas regulares (`2025/2026/2027`) para abaterem o estoque físico primeiro.
-    - Nos filtros de período por `Abertura da OP (De / Até)` (`_filtrar_itens_finais_base`), itens com abertura em `2030` são sempre preservados.
+    - Nos filtros de período por `Abertura da OP` ou `Entrega do Pedido` (`_filtrar_itens_finais_base`), o intervalo (`De / Até`) é **estrito por padrão** (`filtro_2030 = "todos"` / `No período`), enquanto o controle explícito **Ordens 2030** permite escolher `Sempre incluir` (`incluir_fora_periodo` — preserva OPs `2030` mesmo fora da janela de datas), `Ocultar 2030` (`excluir_2030`) ou `Apenas 2030` (`apenas_2030`, respeitando o período quando informado).
     - Na agregação de saldo de OPs de componentes da Matriz de Faltas Produzidos (`_calcular_saldos_ops_abertura_d1`), OPs de `2030` são somadas na coluna `> hoje+1` (`op_saldo_apos_d1`), pois ainda não entraram em produção por estarem com componentes pendentes, mantendo-se priorizadas na fila de consumo e na escolha da OP principal do componente.
   - **Padronização Pré-Cálculo (2 Casas Decimais) e Exclusão de Estoque de Locais Desconsiderados (`TERCEIROS`):**
     - Todos os dados de entrada de estoque, ordens, saldo e consumo da estrutura são estritamente padronizados e arredondados com 2 casas decimais (`round(2)`) antes de qualquer cálculo ou merge.
