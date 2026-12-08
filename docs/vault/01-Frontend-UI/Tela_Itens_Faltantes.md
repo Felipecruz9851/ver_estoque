@@ -1,7 +1,7 @@
 ---
 projeto: "Ver_estoque"
 data_criacao: 2026-11-13
-data_atualizacao: 2026-11-25
+data_atualizacao: 2026-12-08
 status: ativo
 tags: [frontend, tela, faltantes, filtros]
 ---
@@ -11,7 +11,7 @@ tags: [frontend, tela, faltantes, filtros]
 **Resumo:** lista tudo o que falta (insumos com `Falta > 0`) para os itens finais que atendem aos filtros da tela principal, organizado por local de produção e tipo (P produzido / C comprado), com `useDebounce(250)`, inicialização com apenas o 1º grupo aberto, `LIMITE_INICIAL = 50`, `deferred-section` e semântica acessível (`<main>`, `<h1>`, `select-custom`).
 
 ## Regras
-- **Filtros espelhados** com [[VerEstoque_Componente]]: mesmo estado no orquestrador (`filtroLocal`, `filtroFamilias`, `filtroTodasOps`, `filtroEscopoAbatimento`, datas, pedido, código, baixa, tipo). Os modais [[Modal_Filtro_Fabrica_Local]] e [[Modal_Filtro_Familia_Componente]] são reutilizados.
+- **Filtros espelhados** com [[VerEstoque_Componente]]: mesmo estado no orquestrador (`filtroLocal`, `filtroFamilias`, `filtroTodasOps`, `filtroEscopoAbatimento`, `filtro2030` — seletor explícito `2030: no período | sempre incluir | ocultar | apenas 2030`, datas, pedido, código, baixa, tipo). Os modais [[Modal_Filtro_Fabrica_Local]] e [[Modal_Filtro_Familia_Componente]] são reutilizados.
 - O filtro de **status** do item final (e col. `status`/`saldo`) é ignorado: a tela mostra tudo o que falta.
 - **Modo de Abatimento (`escopo_abatimento`):** toggle acessível `Fila Global | Apenas no Filtro` para optar entre o abatimento global considerando prioridades 2030/backlog ou simulação restrita apenas aos pedidos/OPs do filtro ativo (ex.: entregas até 31/12/2026).
 - **Recarga (`Atualizar`):** dispara `obter_resumo_faltantes` com `recarregar=true` e `forcar_oc=true`, sincronizando snapshot e OCs da Intranet diretamente da tela.

@@ -1,13 +1,20 @@
 import React, { useId } from "react";
 import Topbar from "../components/Topbar";
 import Icon from "../components/Icon";
-import { formatarQtd, formatarPerc } from "../utils/formatters";
+import { formatarQtd, formatarPerc, formatarDataIsoBr } from "../utils/formatters";
+
+const ROTULOS_FILTRO_2030 = {
+  incluir_fora_periodo: "Sempre incluir",
+  excluir_2030: "Ocultar 2030",
+  apenas_2030: "Apenas 2030",
+};
 
 /**
  * Select compacto reutilizável da barra condensada de filtros.
  */
 function FiltroSelect({
   id,
+  name,
   label,
   value,
   onChange,
@@ -28,6 +35,7 @@ function FiltroSelect({
       <div className="relative flex items-center">
         <select
           id={id}
+          name={name}
           value={value}
           onChange={onChange}
           title={title}
@@ -81,6 +89,8 @@ export default function DisponibilidadeEstoque({
   setFiltroDataInicio,
   filtroDataFim,
   setFiltroDataFim,
+  filtro2030 = "todos",
+  setFiltro2030 = () => {},
   filtroBaixa,
   setFiltroBaixa,
   filtroTipo,
@@ -131,6 +141,7 @@ export default function DisponibilidadeEstoque({
   const tipoDataId = `${baseId}-tipo-data`;
   const dataInicioId = `${baseId}-dt-ini`;
   const dataFimId = `${baseId}-dt-fim`;
+  const ordens2030Id = `${baseId}-2030`;
   const baixaId = `${baseId}-baixa`;
   const origemId = `${baseId}-origem`;
   const statusId = `${baseId}-status`;
@@ -617,6 +628,7 @@ export default function DisponibilidadeEstoque({
                 <div className="relative h-8 sm:h-full flex items-center bg-[#F5F5F5] border-r border-[#E0E0E0]">
                   <select
                     id={tipoDataId}
+                    name="tipo_data"
                     aria-label="Referência de data do período"
                     value={filtroTipoData}
                     onChange={(e) => setFiltroTipoData(e.target.value)}
@@ -660,9 +672,32 @@ export default function DisponibilidadeEstoque({
               </div>
             </div>
 
+            {/* Ordens 2030 */}
+            <FiltroSelect
+              id={ordens2030Id}
+              name="filtro_2030"
+              label="Ordens 2030"
+              value={filtro2030}
+              onChange={(e) => setFiltro2030(e.target.value)}
+              active={filtro2030 !== "todos"}
+              toneClass={
+                filtro2030 !== "todos"
+                  ? "bg-[#FBF7F4] border-[#8B5A2B] text-[#8B5A2B] font-semibold"
+                  : ""
+              }
+              title="Define como ordens com abertura em 2030 (prioridade máxima) reagem ao filtro de período"
+              options={[
+                { value: "todos", label: "No período" },
+                { value: "incluir_fora_periodo", label: "Sempre incluir" },
+                { value: "excluir_2030", label: "Ocultar 2030" },
+                { value: "apenas_2030", label: "Apenas 2030" },
+              ]}
+            />
+
             {/* Baixa */}
             <FiltroSelect
               id={baixaId}
+              name="baixa"
               label="Baixa"
               value={filtroBaixa}
               onChange={(e) => setFiltroBaixa(e.target.value)}
@@ -794,6 +829,7 @@ export default function DisponibilidadeEstoque({
             Boolean(filtroCodigo) ||
             filtroDataInicio ||
             filtroDataFim ||
+            filtro2030 !== "todos" ||
             filtroApenasSimulados ||
             filtroTodasOps ||
             filtroEscopoAbatimento === "filtrado") && (
@@ -851,6 +887,7 @@ export default function DisponibilidadeEstoque({
                 Boolean(filtroCodigo) ||
                 filtroDataInicio ||
                 filtroDataFim ||
+                filtro2030 !== "todos" ||
                 filtroApenasSimulados ||
                 filtroTodasOps ||
                 filtroEscopoAbatimento === "filtrado") && (
@@ -936,7 +973,7 @@ export default function DisponibilidadeEstoque({
                       <strong>
                         {filtroTipoData === "entrega_pedido" ? "Entrega Pedido:" : "Abertura OP:"}
                       </strong>{" "}
-                      {filtroDataInicio || "Início"} até {filtroDataFim || "Fim"}
+                      {formatarDataIsoBr(filtroDataInicio) || "Início"} até {formatarDataIsoBr(filtroDataFim) || "Fim"}
                       <button
                         type="button"
                         onClick={() => {
@@ -946,6 +983,21 @@ export default function DisponibilidadeEstoque({
                         className="hover:text-[#C62828] ml-0.5 font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8B5A2B]"
                         title="Remover filtro de data"
                         aria-label="Remover filtro de data"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  )}
+                  {filtro2030 !== "todos" && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#FBF7F4] text-[#8B5A2B] border border-[#8B5A2B]/30">
+                      <strong>Ordens 2030:</strong>{" "}
+                      {ROTULOS_FILTRO_2030[filtro2030] || filtro2030}
+                      <button
+                        type="button"
+                        onClick={() => setFiltro2030("todos")}
+                        className="hover:text-[#C62828] ml-0.5 font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8B5A2B]"
+                        title="Restaurar comportamento padrão de Ordens 2030 (respeitar período)"
+                        aria-label="Remover filtro de Ordens 2030"
                       >
                         ×
                       </button>

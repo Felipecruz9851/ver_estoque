@@ -31,3 +31,9 @@ export const truncar = (str, maxLen) => {
   const s = String(str ?? "-").trim() || "-";
   return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
 };
+
+export const formatarDataIsoBr = (isoStr) => {
+  const s = String(isoStr || "").trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+};

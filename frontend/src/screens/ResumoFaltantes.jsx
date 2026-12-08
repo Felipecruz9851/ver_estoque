@@ -66,6 +66,8 @@ export default function ResumoFaltantes({
   setFiltroDataInicio,
   filtroDataFim = "",
   setFiltroDataFim,
+  filtro2030 = "todos",
+  setFiltro2030 = () => {},
   onAbrirModalFiltroLocal,
   onAbrirModalFiltroFamilia,
   limparFiltros,
@@ -658,11 +660,34 @@ export default function ResumoFaltantes({
           />
           <input
             type="date"
+            name="data_fim"
             className={campoCls}
             value={filtroDataFim}
             onChange={(e) => setFiltroDataFim(e.target.value)}
             aria-label="Data final"
           />
+          <div className="relative flex items-center">
+            <select
+              name="filtro_2030"
+              aria-label="Tratamento de ordens 2030"
+              title="Define como ordens com abertura em 2030 reagem ao filtro de período"
+              className={`${campoCls} select-custom appearance-none pr-6 cursor-pointer ${
+                filtro2030 !== "todos" ? "border-[#8B5A2B] bg-[#FCFAF7] text-[#8B5A2B] font-medium" : ""
+              }`}
+              value={filtro2030}
+              onChange={(e) => setFiltro2030(e.target.value)}
+            >
+              <option value="todos">2030: no período</option>
+              <option value="incluir_fora_periodo">2030: sempre incluir</option>
+              <option value="excluir_2030">2030: ocultar</option>
+              <option value="apenas_2030">2030: apenas 2030</option>
+            </select>
+            <Icon
+              name="expand_more"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1 w-4 h-4 shrink-0 text-[#757575]"
+            />
+          </div>
           <div className="relative flex items-center">
             <select
               aria-label="Filtrar por baixa do componente"

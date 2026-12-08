@@ -1637,6 +1637,18 @@ def _normalizar_escopo_abatimento(escopo: Any) -> str:
     return "global"
 
 
+def _normalizar_filtro_2030(valor: Any) -> str:
+    """Normaliza a regra de exibição de OPs com abertura em 2030 frente ao filtro de período."""
+    val = str(valor or "todos").strip().lower()
+    if val in ("incluir_fora_periodo", "sempre_incluir", "incluir_2030"):
+        return "incluir_fora_periodo"
+    if val in ("excluir_2030", "ocultar_2030"):
+        return "excluir_2030"
+    if val == "apenas_2030":
+        return "apenas_2030"
+    return "todos"
+
+
 def _extrair_filtros_escopo_abatimento(
     filtros: Optional[Dict[str, Any]],
     ignorar_col_saldo: bool = False,
@@ -1685,6 +1697,10 @@ def _extrair_filtros_escopo_abatimento(
     if dt_in or dt_fim:
         tp_dt = str(filtros.get("tipo_data") or "abertura_op").strip().lower()
         limpos["tipo_data"] = "entrega_pedido" if tp_dt in ("entrega_pedido", "entrega") else "abertura_op"
+
+    f_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
+    if f_2030 != "todos":
+        limpos["filtro_2030"] = f_2030
 
     col_raw = filtros.get("col_filtros")
     if isinstance(col_raw, dict):
@@ -2509,6 +2525,7 @@ def _filtrar_itens_finais_base(itens_full: pd.DataFrame, filtros: Optional[Dict[
     data_inicio_raw = filtros.get("data_inicio")
     data_fim_raw = filtros.get("data_fim")
     tipo_data_filtro = str(filtros.get("tipo_data", "abertura_op") or "abertura_op").strip().lower()
+    filtro_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
 
     mask = pd.Series(True, index=itens_full.index)
 
@@ -2549,21 +2566,36 @@ def _filtrar_itens_finais_base(itens_full: pd.DataFrame, filtros: Optional[Dict[
     )
     mask_2030 = (
         itens_full["_dt_abertura_sort"].dt.year == 2030
-        if col_data_sort == "_dt_abertura_sort" and "_dt_abertura_sort" in itens_full.columns
+        if "_dt_abertura_sort" in itens_full.columns
         else pd.Series(False, index=itens_full.index)
     )
+
+    mask_periodo = pd.Series(True, index=itens_full.index)
+    tem_periodo = False
 
     if data_inicio_raw and str(data_inicio_raw).strip():
         dt_in_str = str(data_inicio_raw).strip()
         dt_in = pd.to_datetime(dt_in_str, errors="coerce", dayfirst="/" in dt_in_str)
         if pd.notna(dt_in) and col_data_sort in itens_full.columns:
-            mask &= (itens_full[col_data_sort].dt.floor("D") >= dt_in.floor("D")) | mask_2030
+            tem_periodo = True
+            mask_periodo &= itens_full[col_data_sort].dt.floor("D") >= dt_in.floor("D")
 
     if data_fim_raw and str(data_fim_raw).strip():
         dt_fi_str = str(data_fim_raw).strip()
         dt_fi = pd.to_datetime(dt_fi_str, errors="coerce", dayfirst="/" in dt_fi_str)
         if pd.notna(dt_fi) and col_data_sort in itens_full.columns:
-            mask &= (itens_full[col_data_sort].dt.floor("D") <= dt_fi.floor("D")) | mask_2030
+            tem_periodo = True
+            mask_periodo &= itens_full[col_data_sort].dt.floor("D") <= dt_fi.floor("D")
+
+    if filtro_2030 == "incluir_fora_periodo":
+        if tem_periodo:
+            mask &= mask_periodo | mask_2030
+    elif filtro_2030 == "excluir_2030":
+        mask &= mask_periodo & (~mask_2030)
+    elif filtro_2030 == "apenas_2030":
+        mask &= mask_periodo & mask_2030
+    else:
+        mask &= mask_periodo
 
     return itens_full[mask]
 
@@ -2636,6 +2668,7 @@ def analisar_itens_finais(
     data_inicio_raw = filtros.get("data_inicio")
     data_fim_raw = filtros.get("data_fim")
     tipo_data_filtro = str(filtros.get("tipo_data", "abertura_op") or "abertura_op").strip().lower()
+    filtro_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
     escopo_abatimento = _normalizar_escopo_abatimento(filtros.get("escopo_abatimento"))
 
     itens_full, _, locais_producao = _obter_fila_calculada(
@@ -2722,6 +2755,7 @@ def analisar_itens_finais(
             "data_inicio": str(data_inicio_raw or "").strip(),
             "data_fim": str(data_fim_raw or "").strip(),
             "tipo_data": tipo_data_filtro,
+            "filtro_2030": filtro_2030,
             "escopo_abatimento": escopo_abatimento,
         },
         sort_keys=True,
@@ -4610,6 +4644,7 @@ def obter_resumo_faltantes(
     visao_raw = str(filtros.get("visao", "por_insumo") or "por_insumo").strip().lower()
     visao = visao_raw if visao_raw in ("por_insumo", "por_item_pedido") else "por_insumo"
     escopo_abatimento = _normalizar_escopo_abatimento(filtros.get("escopo_abatimento"))
+    filtro_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
 
     obter_cons_com_cache(
         recarregar=bool(recarregar),
@@ -4625,6 +4660,7 @@ def obter_resumo_faltantes(
             "visao": visao,
             "todas_ops": todas_ops,
             "escopo_abatimento": escopo_abatimento,
+            "filtro_2030": filtro_2030,
         },
         sort_keys=True,
         default=str,
