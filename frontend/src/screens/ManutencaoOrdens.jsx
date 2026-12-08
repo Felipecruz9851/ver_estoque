@@ -344,6 +344,14 @@ function ModalDetalheOrdem({
                       <span className="font-mono text-xs text-[#1A1A1A] tabular-nums">
                         {resumo.data_abertura || "—"}
                       </span>
+                      {resumo.data_abertura_sugerida && (
+                        <span
+                          className="block text-[10px] font-mono text-[#8B5A2B] font-semibold"
+                          title="Data de abertura sugerida pela configuração da fábrica"
+                        >
+                          Ab. sug.: {resumo.data_abertura_sugerida}
+                        </span>
+                      )}
                       <span className="block text-[10px] font-mono text-[#757575]">
                         {resumo.pedido_op ? `Ped. ${resumo.pedido_op}` : "Sem pedido OP"}
                       </span>
@@ -556,10 +564,20 @@ function ModalDetalheOrdem({
                                     {elo.descricao}
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="px-1.5 py-0.5 rounded-xs bg-white border border-[#E0E0E0] font-mono text-[11px]">
                                     {elo.fabrica}
                                   </span>
+                                  {elo.modo_programacao === "paralela" && (
+                                    <span className="px-1.5 py-0.5 rounded-xs bg-[#FBF7F4] border border-[#8B5A2B]/40 text-[#8B5A2B] text-[10px] font-semibold">
+                                      Paralela
+                                    </span>
+                                  )}
+                                  {elo.comportamento_2030_aplicado === "adotar_abertura_pai" && (
+                                    <span className="px-1.5 py-0.5 rounded-xs bg-[#EBF4EC] border border-[#3B6E4C]/30 text-[#245D31] text-[10px] font-semibold">
+                                      2030 → Adotou Abertura Pai
+                                    </span>
+                                  )}
                                   {elo.eh_2030 && (
                                     <span className="px-1.5 py-0.5 rounded-xs bg-[#8B5A2B] text-white text-[10px] font-bold">
                                       2030
@@ -595,6 +613,11 @@ function ModalDetalheOrdem({
                                     ({elo.regra_prazo || "padrão"})
                                   </span>
                                 </span>
+                                {elo.data_abertura_teorica && (
+                                  <span>
+                                    Ab. Teór: <strong>{elo.data_abertura_teorica}</strong>
+                                  </span>
+                                )}
                                 <span className="text-[#8B5A2B] font-semibold">
                                   → Nec. Componentes: {elo.data_nec_componentes || "—"}
                                 </span>
@@ -1360,6 +1383,49 @@ function ModalRegrasPrazos({
                           </div>
                         </div>
                       </section>
+
+                      {/* Seção 5: Comportamento Configurável por Fábrica */}
+                      <section className="bg-white border border-[#EAEAEA] rounded-sm overflow-hidden">
+                        <div className="px-4 py-2.5 bg-[#FAFAFA] border-b border-[#EAEAEA] flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#1A1A1A] flex items-center gap-1.5">
+                            <Icon name="settings" className="w-4 h-4 text-[#8B5A2B]" />
+                            5. Comportamento Configurável por Fábrica
+                          </h3>
+                          <span className="text-[11px] text-[#757575]">
+                            Ajustável no botão <strong>Configurar Fábricas</strong>
+                          </span>
+                        </div>
+                        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-[#424242] leading-relaxed">
+                          <div className="p-3 rounded-sm border border-[#EAEAEA] space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded-xs bg-[#F5F5F5] border border-[#D4D4D4] text-[#424242] text-[10px] font-semibold">
+                                Sequencial
+                              </span>
+                              <span className="text-[#9E9E9E]">vs</span>
+                              <span className="px-1.5 py-0.5 rounded-xs bg-[#FBF7F4] border border-[#8B5A2B]/40 text-[#8B5A2B] text-[10px] font-semibold">
+                                Paralela
+                              </span>
+                            </div>
+                            <p>
+                              No modo <strong>Sequencial</strong>, o componente desconta integralmente seu lead time antes da necessidade da fábrica consumidora. No modo <strong>Paralela</strong> (global ou para consumidoras específicas), a abertura sugerida acompanha a etapa consumidora em paralelo sem empilhar todo o lead time entre os níveis.
+                            </p>
+                          </div>
+
+                          <div className="p-3 rounded-sm border border-[#EAEAEA] space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded-xs bg-[#EBF4EC] border border-[#3B6E4C]/30 text-[#245D31] text-[10px] font-semibold">
+                                2030 → Pai
+                              </span>
+                              <span className="font-semibold text-[#1A1A1A]">
+                                Adotar Abertura do Pai
+                              </span>
+                            </div>
+                            <p>
+                              Quando habilitado na fábrica e o item final da cadeia estiver no prazo, uma OP em <strong>2030</strong> adota a data de abertura teórica do pai (exibida em <code>Ab. sug</code>) em vez de propagar urgência imediata de 2030 pela estrutura.
+                            </p>
+                          </div>
+                        </div>
+                      </section>
                     </div>
                   )}
                 </div>
@@ -1405,6 +1471,8 @@ export default function ManutencaoOrdens({
   onExportar,
   onCarregarMais,
   onAbrirModalFiltroLocal,
+  onAbrirConfigFabricas,
+  configResumo = null,
   mostrarToast,
 }) {
   const baseId = useId();
@@ -1515,6 +1583,20 @@ export default function ManutencaoOrdens({
         }
         acoesDireita={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onAbrirConfigFabricas?.()}
+              title="Configurar programação sequencial/paralela e comportamento 2030 por fábrica"
+              className="touch-target h-8 px-2.5 bg-white border border-[#E0E0E0] hover:border-[#8B5A2B] hover:text-[#8B5A2B] text-[#1A1A1A] rounded-xs text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Icon name="settings" className="w-4 h-4 text-[#8B5A2B]" />
+              <span>Configurar Fábricas</span>
+              {Number(configResumo?.total_customizadas || 0) > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#8B5A2B] text-white text-[10px] font-mono font-bold leading-tight">
+                  {configResumo.total_customizadas}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => abrirModalRegras("regras")}
@@ -2154,6 +2236,14 @@ export default function ManutencaoOrdens({
                                 2030
                               </span>
                             )}
+                            {it.adotou_abertura_2030 && (
+                              <span
+                                className="px-1 py-0.2 rounded-xs bg-[#EBF4EC] border border-[#3B6E4C]/30 text-[#245D31] text-[9px] font-semibold"
+                                title="OP 2030 adotou a abertura teórica do item final (sem propagar urgência 2030)"
+                              >
+                                2030 → Pai
+                              </span>
+                            )}
                             {it.origem_ancora === "lote_estoque" && (
                               <span className="px-1 py-0.2 rounded-xs bg-[#F5F5F5] border border-[#D4D4D4] text-[#424242] text-[9px] font-medium">
                                 Lote/Estoque
@@ -2175,8 +2265,22 @@ export default function ManutencaoOrdens({
 
                         {/* Fábrica / Nível */}
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          <div className="font-mono font-medium text-[#1A1A1A]">
-                            {it.fabrica}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-medium text-[#1A1A1A]">
+                              {it.fabrica}
+                            </span>
+                            {it.modo_programacao === "paralela" && (
+                              <span
+                                className="px-1.5 py-0.2 rounded-xs bg-[#FBF7F4] border border-[#8B5A2B]/35 text-[#8B5A2B] text-[9px] font-semibold"
+                                title={
+                                  it.data_abertura_sugerida
+                                    ? `Programação paralela com consumidoras • Abertura sug.: ${it.data_abertura_sugerida}`
+                                    : "Programação paralela com consumidoras"
+                                }
+                              >
+                                Paralela
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10px] text-[#757575] mt-0.5 flex items-center gap-1.5">
                             <span>Nível {it.nivel_estrutura}</span>
@@ -2228,6 +2332,15 @@ export default function ManutencaoOrdens({
                               Teór: {it.data_limite_teorica}
                             </div>
                           )}
+                          {it.data_abertura_sugerida &&
+                            (it.adotou_abertura_2030 || it.modo_programacao === "paralela") && (
+                              <div
+                                className="text-[10px] text-[#8B5A2B]"
+                                title="Data de abertura sugerida pela configuração da fábrica"
+                              >
+                                Ab. sug: {it.data_abertura_sugerida}
+                              </div>
+                            )}
                         </td>
 
                         {/* Variação (d.u.) */}

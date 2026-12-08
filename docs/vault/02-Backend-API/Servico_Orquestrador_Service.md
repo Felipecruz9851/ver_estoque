@@ -2,7 +2,7 @@
 modulo: "service.py"
 tipo: "backend"
 linguagem: "python"
-data_atualizacao: 2026-12-07
+data_atualizacao: 2026-12-08
 tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 ---
 
@@ -30,7 +30,8 @@ tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 * `exportar_matriz_faltantes_excel(filtros, session_id)`: Exporta a Matriz Pivot de componentes produzidos faltantes para arquivo `.xlsx`, incluindo as colunas `Saldo da ops do item com abertura menor ou igual a hoje+1` e `Saldo das OPs com abertura maior que hoje+1`.
 * `simular_pedidos(...)`: Consulta estruturas e saldos via Intranet para injetar novos pedidos na fila cumulativa da sessão do usuário.
 * `exportar_analise_excel(...)`: Gera arquivo `.xlsx` completo com formatação executiva na pasta de exportações.
-* `obter_manutencao_ordens(...)` / `obter_detalhe_manutencao_ordem(...)` / `exportar_manutencao_ordens_excel(...)` / `obter_regras_prazos_producao(...)`: Orquestram e cacheiam (`_global_cache_manutencao_ordens` e `_cache_raw_dfs`) a avaliação multinível de manutenção de ordens de componentes (`[[Manutencao_Ordens_Componentes]]`), o drill-down em árvore, a tabela de prazos/pendências (`[[Prazos_Producao_Por_Fabrica]]`) e a exportação Excel com 2 abas (`Manutencao_Ordens` e `Detalhamento_Fatias`).
+* `obter_manutencao_ordens(...)` / `obter_detalhe_manutencao_ordem(...)` / `exportar_manutencao_ordens_excel(...)` / `obter_regras_prazos_producao(...)`: Orquestram e cacheiam (`_global_cache_manutencao_ordens` e `_cache_raw_dfs`) a avaliação multinível de manutenção de ordens de componentes (`[[Manutencao_Ordens_Componentes]]`) considerando `[[Comportamento_Fabricas]]`, o drill-down em árvore, a tabela de prazos/pendências (`[[Prazos_Producao_Por_Fabrica]]`) e a exportação Excel com 2 abas (`Manutencao_Ordens` e `Detalhamento_Fatias`).
+* `obter_configuracao_fabricas(...)` / `salvar_configuracao_fabricas(...)` / `restaurar_configuracao_fabricas_padrao(...)` / `_invalidar_cache_manutencao()`: Consultam, validam e persistem as regras por fábrica via `[[Comportamento_Fabricas]]`, invalidando `_global_cache_manutencao_ordens` após mutações.
 
 ## Dependências (Grafo)
 **⬅️ Quem chama este módulo (Entrada):**
@@ -47,5 +48,6 @@ tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 * [[Gerenciamento_Sessao_Memoria]]
 * [[Configuracao_Settings]]
 * [[Manutencao_Ordens_Componentes]]
+* [[Comportamento_Fabricas]]
 * [[Prazos_Producao_Por_Fabrica]]
 * **Bibliotecas Externas:** `polars`, `pandas`, `openpyxl`, `numpy`.

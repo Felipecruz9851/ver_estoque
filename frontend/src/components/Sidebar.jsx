@@ -69,7 +69,7 @@ function SidebarConteudo({
       id: "manutencao",
       label: "Manutenção de Ordens",
       icon: "event_repeat",
-      ativo: telaAtiva === "manutencao",
+      ativo: telaAtiva === "manutencao" || telaAtiva === "manutencao_config",
     },
   ];
 

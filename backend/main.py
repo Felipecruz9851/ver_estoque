@@ -156,6 +156,15 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
         )
     if method == "obter_regras_prazos_producao":
         return service.obter_regras_prazos_producao(session_id=session_id)
+    if method == "obter_configuracao_fabricas":
+        return service.obter_configuracao_fabricas(session_id=session_id)
+    if method == "salvar_configuracao_fabricas":
+        return service.salvar_configuracao_fabricas(
+            regras=payload.get("regras") or {},
+            session_id=session_id,
+        )
+    if method == "restaurar_configuracao_fabricas_padrao":
+        return service.restaurar_configuracao_fabricas_padrao(session_id=session_id)
     if method == "recarregar_dados_estoque":
         forcar_oc = payload.get("atualizar_oc", True)
         sincronizar_snapshot = payload.get("sincronizar_snapshot", True)

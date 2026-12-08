@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend import main, manutencao_ordens, service, settings  # noqa: E402
+from backend import comportamento_fabricas, main, manutencao_ordens, service, settings  # noqa: E402
 
 DATA_REF = date(2026, 12, 3)
 
@@ -865,3 +865,455 @@ def test_avaliar_manutencao_ordens_usa_descricao_item_para_prazo():
 
     det_9003 = manutencao_ordens.montar_detalhe_ordem(av, "9003")
     assert det_9003["arvore_impacto"][0]["prazo_producao_du"] == 15
+
+
+# ----------------------------------------------------------------------
+# 11. Comportamento por fábrica: cadeia paralela e tratamento 2030
+# ----------------------------------------------------------------------
+_DIVISAO_SOFA_TESTE = {
+    "dados": [
+        {"Local": "LE FABRI02", "Fabrica": "ESTOFADOS ACABADOS"},
+        {"Local": "ESTOF UL", "Fabrica": "UNILIDER ACABADOS"},
+        {"Local": "CADEIRAS", "Fabrica": "SALA DE JANTAR"},
+        {"Local": "PES ACABA", "Fabrica": "ESTOFADOS COMPONENTES"},
+        {"Local": "PEZINHO", "Fabrica": "ESTOFADOS COMPONENTES"},
+        {"Local": "CC FABRI03", "Fabrica": "SALA DE JANTAR"},
+    ]
+}
+
+
+def test_cenario_completo_sofa_pes_acaba_2030_paralela_e_pezinho_sem_2030():
+    # LE FABRI02 (9 d.u.): Entrega Pedido 06/01/2027 (Rep 0 -> pronto 05/01/2027, ab_teor = 09/12/2026)
+    # PES ACABA (7 d.u., 2030, paralela + adotar_abertura_pai):
+    #   adota ab_efetiva_pai=09/12/2026, alvo_pronto = min(05/01, 09/12 + 7 d.u. = 18/12/2026) -> MANTER
+    # PEZINHO (5 d.u., sequencial):
+    #   recebe necessidade ancorada em 09/12/2026, origem_2030_cadeia=False -> PODE_POSTERGAR
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "20001",
+                "1SOFA_LE",
+                "LE FABRI02",
+                4,
+                data_entrega="05/01/2027",
+                pedido="55001",
+                entrega_pedido="06/01/2027",
+                representante="0",
+            ),
+            _ordem_row("20002", "8PES001", "PES ACABA", 4, data_entrega="15/06/2030"),
+            _ordem_row("20003", "2PE001", "PEZINHO", 4, data_entrega="04/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("20001", "8PES001", 4),
+            _cons_row("20002", "2PE001", 4),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=comportamento_fabricas.CONFIG_PADRAO_FABRICAS,
+    )
+
+    pes = av["ordens_por_numero"]["20002"]
+    assert pes["eh_2030"] is True
+    assert pes["modo_programacao"] == "paralela"
+    assert pes["adotou_abertura_pai"] is True
+    assert pes["adotou_abertura_2030"] is True
+    assert pes["data_abertura_sugerida"] == "09/12/2026"
+    assert pes["data_limite_teorica"] == "18/12/2026"
+    assert pes["data_sugerida"] == "18/12/2026"
+    assert pes["status"] == "MANTER"
+    assert pes["variacao_dias_uteis"] == 0
+
+    pezinho = av["ordens_por_numero"]["20003"]
+    assert pezinho["origem_2030_cadeia"] is False
+    assert pezinho["data_limite_teorica"] == "09/12/2026"
+    assert pezinho["data_sugerida"] == "09/12/2026"
+    assert pezinho["status"] == "PODE_POSTERGAR"
+    assert pezinho["variacao_dias_uteis"] > 0
+
+
+@pytest.mark.parametrize(
+    "data_entrega_le,entrega_pedido_le",
+    [
+        ("01/12/2026", "06/01/2027"),  # Data Entrega < Hoje (03/12/2026)
+        ("10/12/2026", "03/12/2026"),  # Alvo Pronto (02/12/2026) < Hoje
+        ("15/06/2030", ""),  # LE FABRI02 em 2030
+    ],
+)
+def test_sofa_le_fabri02_atrasado_ou_2030_mantem_prioridade_2030(
+    data_entrega_le, entrega_pedido_le
+):
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "21001",
+                "1SOFA_ATRASO",
+                "LE FABRI02",
+                4,
+                data_entrega=data_entrega_le,
+                pedido="55002",
+                entrega_pedido=entrega_pedido_le,
+                representante="0",
+            ),
+            _ordem_row("21002", "8PES002", "PES ACABA", 4, data_entrega="15/06/2030"),
+            _ordem_row("21003", "2PE002", "PEZINHO", 4, data_entrega="04/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("21001", "8PES002", 4),
+            _cons_row("21002", "2PE002", 4),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=comportamento_fabricas.CONFIG_PADRAO_FABRICAS,
+    )
+
+    pes = av["ordens_por_numero"]["21002"]
+    assert pes["status"] == "PRIORIDADE_2030"
+    assert pes["adotou_abertura_2030"] is False
+
+    pezinho = av["ordens_por_numero"]["21003"]
+    assert pezinho["status"] == "CRITICA"
+    assert pezinho["origem_2030_cadeia"] is True
+
+
+def test_sofa_le_fabri02_entrega_futura_com_abertura_teorica_vencida_classifica_critica():
+    # LE FABRI02 (9 d.u.): Entrega Pedido 10/12/2026 (Rep 0 -> pronto 09/12 >= DATA_REF 03/12),
+    # Data Entrega 09/12/2026 (>= DATA_REF), mas ab_teor = 09/12 - 9 d.u. = 26/11/2026 (< DATA_REF).
+    # PES ACABA (7 d.u., 2030) adota abertura 26/11 -> alvo 07/12/2026, piso abertura 03/12 -> entrega efetiva 14/12/2026 -> CRITICA.
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "22001",
+                "1SOFA_VENC",
+                "LE FABRI02",
+                4,
+                data_entrega="09/12/2026",
+                pedido="55003",
+                entrega_pedido="10/12/2026",
+                representante="0",
+            ),
+            _ordem_row("22002", "8PES003", "PES ACABA", 4, data_entrega="15/06/2030"),
+            _ordem_row("22003", "2PE003", "PEZINHO", 4, data_entrega="04/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("22001", "8PES003", 4),
+            _cons_row("22002", "2PE003", 4),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=comportamento_fabricas.CONFIG_PADRAO_FABRICAS,
+    )
+
+    pes = av["ordens_por_numero"]["22002"]
+    assert pes["adotou_abertura_2030"] is True
+    assert pes["data_limite_teorica"] == "07/12/2026"
+    assert pes["data_abertura_sugerida"] == "03/12/2026"
+    assert pes["status"] == "CRITICA"
+    assert pes["variacao_dias_uteis"] < 0
+
+    pezinho = av["ordens_por_numero"]["22003"]
+    assert pezinho["data_limite_teorica"] == "26/11/2026"
+    assert pezinho["data_sugerida"] == "03/12/2026"
+    assert pezinho["status"] == "CRITICA"
+
+
+def test_pes_acaba_nao_2030_em_modo_paralelo_classificacoes_e_lt_filho_maior_que_pai():
+    # Parte 1: LE FABRI02 (9 d.u., pronto 05/01/2027, ab_teor 09/12/2026) -> PES ACABA (7 d.u., alvo paralelo 18/12/2026)
+    # Parte 2: CADEIRAS (4 d.u., entrega 17/12/2026, ab_teor 11/12/2026) -> PES ACABA (7 d.u. > 4 d.u.)
+    #   ab_max_caber = 17/12 - 7 d.u. = 08/12/2026 (< 11/12/2026) => dt_ab_filho = 08/12/2026, dt_alvo_filho = 17/12/2026
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "23001",
+                "1SOFA_PAR_A",
+                "LE FABRI02",
+                12,
+                data_entrega="05/01/2027",
+                pedido="55010",
+                entrega_pedido="06/01/2027",
+                representante="0",
+            ),
+            _ordem_row("23002", "8PES_ADIANT", "PES ACABA", 4, data_entrega="10/12/2026"),
+            _ordem_row("23003", "8PES_ATRAS", "PES ACABA", 4, data_entrega="04/01/2027"),
+            _ordem_row("23004", "8PES_EXATO", "PES ACABA", 4, data_entrega="18/12/2026"),
+            _ordem_row("23010", "8CAD_LT4", "CADEIRAS", 5, data_entrega="17/12/2026", pedido="55011"),
+            _ordem_row("23011", "8PES_LT7", "PES ACABA", 5, data_entrega="17/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("23001", "8PES_ADIANT", 4),
+            _cons_row("23001", "8PES_ATRAS", 4),
+            _cons_row("23001", "8PES_EXATO", 4),
+            _cons_row("23010", "8PES_LT7", 5),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=comportamento_fabricas.CONFIG_PADRAO_FABRICAS,
+    )
+
+    adiant = av["ordens_por_numero"]["23002"]
+    assert adiant["modo_programacao"] == "paralela"
+    assert adiant["data_limite_teorica"] == "18/12/2026"
+    assert adiant["status"] == "PODE_POSTERGAR"
+    assert adiant["variacao_dias_uteis"] > 0
+
+    atras = av["ordens_por_numero"]["23003"]
+    assert atras["data_limite_teorica"] == "18/12/2026"
+    assert atras["status"] == "CRITICA"
+    assert atras["variacao_dias_uteis"] < 0
+
+    exato = av["ordens_por_numero"]["23004"]
+    assert exato["data_limite_teorica"] == "18/12/2026"
+    assert exato["status"] == "MANTER"
+    assert exato["variacao_dias_uteis"] == 0
+
+    lt_maior = av["ordens_por_numero"]["23011"]
+    assert lt_maior["adotou_abertura_pai"] is True
+    assert lt_maior["data_abertura_sugerida"] == "08/12/2026"
+    assert lt_maior["data_limite_teorica"] == "17/12/2026"
+    assert lt_maior["status"] == "MANTER"
+
+
+def test_filtro_fabricas_consumidoras_paralelo_e_offset_dias_uteis():
+    # Configura PES ACABA paralela apenas para LE FABRI02 (e sequencial para ESTOF UL)
+    cfg_filtro = {
+        "PES ACABA": comportamento_fabricas.ConfigComportamentoFabrica(
+            fabrica="PES ACABA",
+            modo_programacao="paralela",
+            fabricas_consumidoras_paralelo=("LE FABRI02",),
+            comportamento_2030="adotar_abertura_pai",
+            offset_dias_uteis=0,
+        )
+    }
+    ordens_base = _df_ordens(
+        [
+            _ordem_row(
+                "24001",
+                "1SOFA_LE2",
+                "LE FABRI02",
+                4,
+                data_entrega="05/01/2027",
+                pedido="55020",
+                entrega_pedido="06/01/2027",
+                representante="0",
+            ),
+            _ordem_row(
+                "24002",
+                "1SOFA_UL2",
+                "ESTOF UL",
+                4,
+                data_entrega="05/01/2027",
+                pedido="55021",
+                entrega_pedido="06/01/2027",
+                representante="0",
+            ),
+            _ordem_row("24003", "8PES_PAR", "PES ACABA", 4, data_entrega="18/12/2026"),
+            _ordem_row("24004", "8PES_SEQ", "PES ACABA", 4, data_entrega="09/12/2026"),
+        ]
+    )
+    cons_base = _df_cons(
+        [
+            _cons_row("24001", "8PES_PAR", 4),
+            _cons_row("24002", "8PES_SEQ", 4),
+        ]
+    )
+    av_filtro = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens_base,
+        cons_base,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=cfg_filtro,
+    )
+
+    r_par = av_filtro["ordens_por_numero"]["24003"]
+    assert r_par["modo_programacao"] == "paralela"
+    assert r_par["adotou_abertura_pai"] is True
+    assert r_par["data_limite_teorica"] == "18/12/2026"
+
+    r_seq = av_filtro["ordens_por_numero"]["24004"]
+    assert r_seq["modo_programacao"] == "sequencial"
+    assert r_seq["adotou_abertura_pai"] is False
+    assert r_seq["data_limite_teorica"] == "09/12/2026"
+
+    # Testa offset_dias_uteis +2 (antecipa 2 d.u.) e -2 (posterga 2 d.u.) em modo paralelo e sequencial
+    # Pai CADEIRAS (4 d.u.): entrega 15/12/2026 -> pronto 15/12, ab_teor = 09/12/2026
+    # Filho PES ACABA (7 d.u., paralelo):
+    #   offset +2 -> limite_fim = 11/12/2026, ab_max = 02/12/2026, dt_alvo_filho = 11/12/2026
+    #   offset -2 -> limite_fim = 17/12/2026, ab_max = 08/12/2026, dt_alvo_filho = 17/12/2026
+    # Filho CC FABRI03 (sequencial, ab_teor = 09/12/2026):
+    #   offset +2 -> dt_alvo_filho = 07/12/2026
+    #   offset -2 -> dt_alvo_filho = 11/12/2026
+    ordens_off = _df_ordens(
+        [
+            _ordem_row("24101", "8CAD_OFF", "CADEIRAS", 4, data_entrega="15/12/2026", pedido="55022"),
+            _ordem_row("24102", "8PES_OFF", "PES ACABA", 4, data_entrega="15/12/2026"),
+            _ordem_row("24103", "8CADEPETD002CC", "CC FABRI03", 4, data_entrega="09/12/2026"),
+        ]
+    )
+    cons_off = _df_cons(
+        [
+            _cons_row("24101", "8PES_OFF", 4),
+            _cons_row("24101", "8CADEPETD002CC", 4),
+        ]
+    )
+
+    cfg_mais2 = {
+        "PES ACABA": comportamento_fabricas.ConfigComportamentoFabrica(
+            fabrica="PES ACABA",
+            modo_programacao="paralela",
+            offset_dias_uteis=2,
+        ),
+        "CC FABRI03": comportamento_fabricas.ConfigComportamentoFabrica(
+            fabrica="CC FABRI03",
+            modo_programacao="sequencial",
+            offset_dias_uteis=2,
+        ),
+    }
+    av_mais2 = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens_off,
+        cons_off,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=cfg_mais2,
+    )
+    assert av_mais2["ordens_por_numero"]["24102"]["data_limite_teorica"] == "11/12/2026"
+    assert av_mais2["ordens_por_numero"]["24103"]["data_limite_teorica"] == "07/12/2026"
+
+    cfg_menos2 = {
+        "PES ACABA": comportamento_fabricas.ConfigComportamentoFabrica(
+            fabrica="PES ACABA",
+            modo_programacao="paralela",
+            offset_dias_uteis=-2,
+        ),
+        "CC FABRI03": comportamento_fabricas.ConfigComportamentoFabrica(
+            fabrica="CC FABRI03",
+            modo_programacao="sequencial",
+            offset_dias_uteis=-2,
+        ),
+    }
+    av_menos2 = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens_off,
+        cons_off,
+        _df_estoque([]),
+        _DIVISAO_SOFA_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas=cfg_menos2,
+    )
+    assert av_menos2["ordens_por_numero"]["24102"]["data_limite_teorica"] == "17/12/2026"
+    assert av_menos2["ordens_por_numero"]["24103"]["data_limite_teorica"] == "11/12/2026"
+
+
+def test_endpoints_fastapi_configuracao_fabricas(tmp_path, monkeypatch):
+    arquivo_tmp = tmp_path / "COMPORTAMENTO_FABRICAS.json"
+    monkeypatch.setattr(settings, "COMPORTAMENTO_FABRICAS_FILE", arquivo_tmp)
+    service._invalidar_cache_manutencao()
+
+    client = TestClient(main.app)
+    try:
+        # 1. GET/obter inicial (sem arquivo -> default PES ACABA paralelo)
+        resp_get = client.post(
+            "/ver_estoque/api/call/obter_configuracao_fabricas",
+            json={"payload": {}},
+        )
+        assert resp_get.status_code == 200
+        dados_get = resp_get.json()
+        assert dados_get["resumo"]["total_fabricas"] > 0
+        por_fab = {item["fabrica"]: item for item in dados_get["itens"]}
+        assert por_fab["PES ACABA"]["modo_programacao"] == "paralela"
+        assert por_fab["PES ACABA"]["comportamento_2030"] == "adotar_abertura_pai"
+
+        # 2. Salvar configuração customizada e confirmar invalidação do cache em memória
+        service._global_cache_manutencao_ordens = {"marcador_cache": True}
+        resp_save = client.post(
+            "/ver_estoque/api/call/salvar_configuracao_fabricas",
+            json={
+                "payload": {
+                    "regras": {
+                        "PES ACABA": {
+                            "modo_programacao": "sequencial",
+                            "comportamento_2030": "prioridade_urgente",
+                            "offset_dias_uteis": 0,
+                        },
+                        "METALURGIA": {
+                            "modo_programacao": "paralela",
+                            "fabricas_consumidoras_paralelo": ["LE FABRI02"],
+                            "comportamento_2030": "adotar_abertura_pai",
+                            "offset_dias_uteis": 2,
+                            "observacao": "Teste endpoint",
+                        },
+                    }
+                }
+            },
+        )
+        assert resp_save.status_code == 200
+        dados_save = resp_save.json()
+        assert dados_save["status"] == "ok"
+        assert arquivo_tmp.exists()
+        assert service._global_cache_manutencao_ordens is None
+
+        por_fab_save = {item["fabrica"]: item for item in dados_save["itens"]}
+        assert por_fab_save["PES ACABA"]["modo_programacao"] == "sequencial"
+        assert por_fab_save["METALURGIA"]["modo_programacao"] == "paralela"
+        assert por_fab_save["METALURGIA"]["fabricas_consumidoras_paralelo"] == ["LE FABRI02"]
+        assert por_fab_save["METALURGIA"]["offset_dias_uteis"] == 2
+
+        # 3. Erro de validação tratado pelo endpoint
+        resp_err = client.post(
+            "/ver_estoque/api/call/salvar_configuracao_fabricas",
+            json={
+                "payload": {
+                    "regras": {
+                        "METALURGIA": {"modo_programacao": "invalido"},
+                    }
+                }
+            },
+        )
+        assert resp_err.status_code == 200
+        assert "erro" in resp_err.json()
+
+        # 4. Restaurar padrão e confirmar invalidação do cache
+        service._global_cache_manutencao_ordens = {"marcador_cache": True}
+        resp_rest = client.post(
+            "/ver_estoque/api/call/restaurar_configuracao_fabricas_padrao",
+            json={"payload": {}},
+        )
+        assert resp_rest.status_code == 200
+        dados_rest = resp_rest.json()
+        assert dados_rest["status"] == "ok"
+        assert service._global_cache_manutencao_ordens is None
+
+        por_fab_rest = {item["fabrica"]: item for item in dados_rest["itens"]}
+        assert por_fab_rest["PES ACABA"]["modo_programacao"] == "paralela"
+        assert por_fab_rest["PES ACABA"]["comportamento_2030"] == "adotar_abertura_pai"
+        assert por_fab_rest["METALURGIA"]["modo_programacao"] == "sequencial"
+        assert por_fab_rest["METALURGIA"]["customizada"] is False
+    finally:
+        service._invalidar_cache_manutencao()

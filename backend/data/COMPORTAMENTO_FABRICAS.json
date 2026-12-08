@@ -1,0 +1,81 @@
+{
+  "versao": 1,
+  "atualizado_em": "2026-12-08T12:51:15",
+  "fabricas": {
+    "CC ACABA01": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 1,
+      "observacao": ""
+    },
+    "CC FABRI01": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "CC FABRI03": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "CORTE": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "CORTE LE": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "LE FABRI01": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "PES ACABA": {
+      "modo_programacao": "paralela",
+      "fabricas_consumidoras_paralelo": [
+        "FIBRA",
+        "LE FABRI02",
+        "LE FABRI03",
+        "LE FABRI06"
+      ],
+      "comportamento_2030": "adotar_abertura_pai",
+      "offset_dias_uteis": 0,
+      "observacao": "Programada em paralelo com o item final (ex.: LE FABRI02). Quando em 2030 e o item final não está atrasado, adota a abertura teórica do pai sem propagar urgência 2030 para subcomponentes como PEZINHO."
+    },
+    "PEZINHO": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    },
+    "UL ACABA01": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 1,
+      "observacao": ""
+    },
+    "UL FABRI01": {
+      "modo_programacao": "sequencial",
+      "fabricas_consumidoras_paralelo": [],
+      "comportamento_2030": "prioridade_urgente",
+      "offset_dias_uteis": 2,
+      "observacao": ""
+    }
+  }
+}
