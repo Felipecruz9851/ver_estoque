@@ -262,6 +262,7 @@ export default function VerEstoque() {
   const [matrizBuscaLocalComp, setMatrizBuscaLocalComp] = useState("");
   const [matrizBaixa, setMatrizBaixa] = useState("todos"); // 'todos' | 'S' | 'N'
   const [matrizEscopoAbatimento, setMatrizEscopoAbatimento] = useState("global"); // 'global' | 'filtrado'
+  const [matrizTipoData, setMatrizTipoData] = useState("entrega_pedido"); // 'entrega_pedido' | 'abertura_op' | 'entrega_op'
   const [matrizDataInicio, setMatrizDataInicio] = useState("");
   const [matrizDataFim, setMatrizDataFim] = useState("");
   const [matrizBuscaItem, setMatrizBuscaItem] = useState("");
@@ -923,6 +924,7 @@ export default function VerEstoque() {
     const locaisComp = overrideParams.locais_componente ?? matrizLocaisCompSel;
     const bFiltro = overrideParams.baixa ?? matrizBaixa;
     const escopoAbat = overrideParams.escopo_abatimento ?? matrizEscopoAbatimento;
+    const tipoData = overrideParams.tipo_data ?? matrizTipoData;
     const dtIni = overrideParams.data_inicio ?? matrizDataInicio;
     const dtFim = overrideParams.data_fim ?? matrizDataFim;
     const txtBusca = overrideParams.busca ?? matrizBuscaItem;
@@ -936,6 +938,7 @@ export default function VerEstoque() {
           locais_componente: locaisComp,
           baixa: bFiltro,
           escopo_abatimento: escopoAbat,
+          tipo_data: tipoData,
           data_inicio: dtIni,
           data_fim: dtFim,
           busca: txtBusca,
@@ -1015,6 +1018,7 @@ export default function VerEstoque() {
           locais_componente: matrizLocaisCompSel,
           baixa: matrizBaixa,
           escopo_abatimento: matrizEscopoAbatimento,
+          tipo_data: matrizTipoData,
           data_inicio: matrizDataInicio,
           data_fim: matrizDataFim,
           busca: matrizBuscaItem,
@@ -1465,6 +1469,8 @@ export default function VerEstoque() {
               setMatrizEscopoAbatimento={setMatrizEscopoAbatimento}
               matrizBaixa={matrizBaixa}
               setMatrizBaixa={setMatrizBaixa}
+              matrizTipoData={matrizTipoData}
+              setMatrizTipoData={setMatrizTipoData}
               matrizDataInicio={matrizDataInicio}
               setMatrizDataInicio={setMatrizDataInicio}
               matrizDataFim={matrizDataFim}

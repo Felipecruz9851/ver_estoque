@@ -65,7 +65,7 @@ _PEDIDOS_IGNORADOS_INT = getattr(settings, "PEDIDOS_DESCONSIDERADOS_INT", frozen
 _PEDIDOS_IGNORADOS_STR = getattr(settings, "PEDIDOS_DESCONSIDERADOS_STR", frozenset({"0", "100", "1000"}))
 _MAPA_LIMPAR_PEDIDO_STR = {p: "" for p in _PEDIDOS_IGNORADOS_STR}
 _CONS_CACHE_RULES = {
-    "version": 2,
+    "version": 3,
     "locais_estoque_desconsiderados": sorted(
         getattr(settings, "LOCAIS_ESTOQUE_DESCONSIDERADOS", frozenset({"TERCEIROS"}))
     ),
@@ -1313,6 +1313,7 @@ def _montar_df_pedido_simulado(
                     "Fábrica": fabrica_final,
                     "Ordem": op_virtual,
                     "Data Abertura": dt_abertura,
+                    "Data Entrega": pd.NaT,
                     "Baixa": baixa_comp,
                     "Den. Item": den_comp,
                     "estoque": estoque_l,
@@ -1323,6 +1324,7 @@ def _montar_df_pedido_simulado(
                     "raiz_Representante": rep_final,
                     "raiz_Entrega Pedido": dt_entrega,
                     "raiz_Data Abertura": dt_abertura,
+                    "raiz_Data Entrega": pd.NaT,
                     "raiz_Saldo": saldo_val,
                     "raiz_Baixa": baixa_comp,
                     "raiz_Descricao": desc_final,
@@ -1649,6 +1651,18 @@ def _normalizar_filtro_2030(valor: Any) -> str:
     return "todos"
 
 
+def _normalizar_tipo_data(valor: Any, padrao: str = "abertura_op") -> str:
+    """Normaliza a referência de data do filtro de período ('abertura_op', 'entrega_op', 'entrega_pedido')."""
+    val = str(valor or "").strip().lower()
+    if val in ("entrega_op", "data_entrega_op", "entrega_atual"):
+        return "entrega_op"
+    if val in ("entrega_pedido", "entrega"):
+        return "entrega_pedido"
+    if val in ("abertura_op", "abertura"):
+        return "abertura_op"
+    return padrao
+
+
 def _extrair_filtros_escopo_abatimento(
     filtros: Optional[Dict[str, Any]],
     ignorar_col_saldo: bool = False,
@@ -1695,8 +1709,7 @@ def _extrair_filtros_escopo_abatimento(
     if dt_fim:
         limpos["data_fim"] = dt_fim
     if dt_in or dt_fim:
-        tp_dt = str(filtros.get("tipo_data") or "abertura_op").strip().lower()
-        limpos["tipo_data"] = "entrega_pedido" if tp_dt in ("entrega_pedido", "entrega") else "abertura_op"
+        limpos["tipo_data"] = _normalizar_tipo_data(filtros.get("tipo_data"), padrao="abertura_op")
 
     f_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
     if f_2030 != "todos":
@@ -1737,6 +1750,14 @@ def _aplicar_filtro_escopo_filas(
         .dt.strftime("%d/%m/%Y")
         .fillna("")
     )
+    if "raiz_Data_Entrega_OP" in filas.columns:
+        filas["_dt_entrega_op_br"] = (
+            pd.to_datetime(filas["raiz_Data_Entrega_OP"], errors="coerce")
+            .dt.strftime("%d/%m/%Y")
+            .fillna("")
+        )
+    else:
+        filas["_dt_entrega_op_br"] = ""
     filas["_saldo_str"] = filas["raiz_Saldo"].fillna(0).astype(str)
     if filtros_escopo:
         filas = _filtrar_itens_finais_base(filas, filtros_escopo)
@@ -1887,7 +1908,14 @@ def _calcular_mrp_base_todas_ops(
 
     dt_ab_orig = df_w["Data Abertura"] if "Data Abertura" in df_w.columns else df_w["raiz_Data Abertura"]
     dt_ent_orig = df_w["Entrega Pedido"] if "Entrega Pedido" in df_w.columns else df_w["raiz_Entrega Pedido"]
+    raiz_ent_op_col = (
+        df_w["raiz_Data Entrega"]
+        if "raiz_Data Entrega" in df_w.columns
+        else pd.Series(pd.NaT, index=df_w.index)
+    )
+    dt_ent_op_orig = df_w["Data Entrega"] if "Data Entrega" in df_w.columns else raiz_ent_op_col
     df_w["_dt_ab_op"] = dt_ab_orig.where(~usa_data_raiz, df_w["raiz_Data Abertura"])
+    df_w["_dt_ent_op_prod"] = dt_ent_op_orig.where(~usa_data_raiz, raiz_ent_op_col)
     dt_ent_op = dt_ent_orig.where(~usa_data_raiz, df_w["raiz_Entrega Pedido"])
     mask_ent_na_com_ped = dt_ent_op.isna() & (df_w["_ped_op_str"] != "")
     if mask_ent_na_com_ped.any():
@@ -1934,6 +1962,7 @@ def _calcular_mrp_base_todas_ops(
             raiz_Saldo=(saldo_col, "first"),
             raiz_Entrega_Pedido=("_dt_ent_op", "first"),
             raiz_Data_Abertura=("_dt_ab_op", "first"),
+            raiz_Data_Entrega_OP=("_dt_ent_op_prod", "first"),
             raiz_Cliente=(cli_col, "first"),
             raiz_Representante=(rep_col, "first"),
             simulado=("simulado", "any"),
@@ -1948,6 +1977,7 @@ def _calcular_mrp_base_todas_ops(
     filas["prazo_expedicao"] = filas["raiz_Representante"].apply(settings.prazo_por_representante)
     filas["_dt_abertura_sort"] = pd.to_datetime(filas["raiz_Data_Abertura"], errors="coerce")
     filas["_dt_entrega_sort"] = pd.to_datetime(filas["raiz_Entrega_Pedido"], errors="coerce")
+    filas["_dt_entrega_op_sort"] = pd.to_datetime(filas["raiz_Data_Entrega_OP"], errors="coerce")
     filas["_prioridade_2030"] = np.where(filas["_dt_abertura_sort"].dt.year == 2030, 0, 1)
     filas = filas.sort_values(
         by=["_prioridade_2030", "_dt_abertura_sort", "raiz_Pedido_Str", "raiz_Item Final", "ordem_op"],
@@ -2241,22 +2271,26 @@ def _calcular_mrp_base_padrao(
     group_cols = ["raiz_Item Final", "raiz_Pedido_Str", "raiz_Fábrica"]
 
     # 1. Define a ordem global estrita da fila de produção
-    filas = (
-        df.groupby(group_cols, as_index=False)
-        .agg(
-            raiz_Descricao=("raiz_Descricao", "first"),
-            raiz_Saldo=("raiz_Saldo", "first"),
-            raiz_Entrega_Pedido=("raiz_Entrega Pedido", "first"),
-            raiz_Data_Abertura=("raiz_Data Abertura", "first"),
-            raiz_Cliente=("raiz_Cliente", "first"),
-            raiz_Representante=("raiz_Representante", "first"),
-            simulado=("simulado", "any"),
-            origem_simulacao=("origem_simulacao", "first"),
-        )
-    )
+    agg_kwargs: Dict[str, Tuple[str, str]] = {
+        "raiz_Descricao": ("raiz_Descricao", "first"),
+        "raiz_Saldo": ("raiz_Saldo", "first"),
+        "raiz_Entrega_Pedido": ("raiz_Entrega Pedido", "first"),
+        "raiz_Data_Abertura": ("raiz_Data Abertura", "first"),
+        "raiz_Cliente": ("raiz_Cliente", "first"),
+        "raiz_Representante": ("raiz_Representante", "first"),
+        "simulado": ("simulado", "any"),
+        "origem_simulacao": ("origem_simulacao", "first"),
+    }
+    if "raiz_Data Entrega" in df.columns:
+        agg_kwargs["raiz_Data_Entrega_OP"] = ("raiz_Data Entrega", "first")
+
+    filas = df.groupby(group_cols, as_index=False).agg(**agg_kwargs)
+    if "raiz_Data_Entrega_OP" not in filas.columns:
+        filas["raiz_Data_Entrega_OP"] = pd.NaT
     filas["prazo_expedicao"] = filas["raiz_Representante"].apply(settings.prazo_por_representante)
     filas["_dt_abertura_sort"] = pd.to_datetime(filas["raiz_Data_Abertura"], errors="coerce")
     filas["_dt_entrega_sort"] = pd.to_datetime(filas["raiz_Entrega_Pedido"], errors="coerce")
+    filas["_dt_entrega_op_sort"] = pd.to_datetime(filas["raiz_Data_Entrega_OP"], errors="coerce")
     filas["_prioridade_2030"] = np.where(filas["_dt_abertura_sort"].dt.year == 2030, 0, 1)
     filas = filas.sort_values(
         by=["_prioridade_2030", "_dt_abertura_sort", "raiz_Pedido_Str", "raiz_Item Final", "raiz_Fábrica"],
@@ -2524,7 +2558,7 @@ def _filtrar_itens_finais_base(itens_full: pd.DataFrame, filtros: Optional[Dict[
     apenas_simulados = bool(filtros.get("apenas_simulados", False))
     data_inicio_raw = filtros.get("data_inicio")
     data_fim_raw = filtros.get("data_fim")
-    tipo_data_filtro = str(filtros.get("tipo_data", "abertura_op") or "abertura_op").strip().lower()
+    tipo_data_filtro = _normalizar_tipo_data(filtros.get("tipo_data"), padrao="abertura_op")
     filtro_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
 
     mask = pd.Series(True, index=itens_full.index)
@@ -2559,14 +2593,21 @@ def _filtrar_itens_finais_base(itens_full: pd.DataFrame, filtros: Optional[Dict[
         )
         mask &= mask_cod | mask_desc | mask_op
 
-    col_data_sort = (
-        "_dt_entrega_sort"
-        if tipo_data_filtro in ("entrega_pedido", "entrega") and "_dt_entrega_sort" in itens_full.columns
+    if tipo_data_filtro == "entrega_pedido" and "_dt_entrega_sort" in itens_full.columns:
+        col_data_sort = "_dt_entrega_sort"
+    elif tipo_data_filtro == "entrega_op" and "_dt_entrega_op_sort" in itens_full.columns:
+        col_data_sort = "_dt_entrega_op_sort"
+    else:
+        col_data_sort = "_dt_abertura_sort"
+
+    col_2030_ref = (
+        "_dt_entrega_op_sort"
+        if col_data_sort == "_dt_entrega_op_sort" and "_dt_entrega_op_sort" in itens_full.columns
         else "_dt_abertura_sort"
     )
     mask_2030 = (
-        itens_full["_dt_abertura_sort"].dt.year == 2030
-        if "_dt_abertura_sort" in itens_full.columns
+        itens_full[col_2030_ref].dt.year == 2030
+        if col_2030_ref in itens_full.columns
         else pd.Series(False, index=itens_full.index)
     )
 
@@ -2667,7 +2708,7 @@ def analisar_itens_finais(
     col_filtros = filtros.get("col_filtros") or {}
     data_inicio_raw = filtros.get("data_inicio")
     data_fim_raw = filtros.get("data_fim")
-    tipo_data_filtro = str(filtros.get("tipo_data", "abertura_op") or "abertura_op").strip().lower()
+    tipo_data_filtro = _normalizar_tipo_data(filtros.get("tipo_data"), padrao="abertura_op")
     filtro_2030 = _normalizar_filtro_2030(filtros.get("filtro_2030"))
     escopo_abatimento = _normalizar_escopo_abatimento(filtros.get("escopo_abatimento"))
 
@@ -2844,6 +2885,11 @@ def analisar_itens_finais(
         s_cli = slice_df["raiz_Cliente"].to_numpy()
         s_saldo = slice_df["raiz_Saldo"].to_numpy()
         s_dt_ab = slice_df["_dt_abertura_br"].to_numpy()
+        s_dt_ent_op = (
+            slice_df["_dt_entrega_op_br"].to_numpy()
+            if "_dt_entrega_op_br" in slice_df.columns
+            else repeat("", n_slice)
+        )
         s_dt_ent = slice_df["_dt_entrega_br"].to_numpy()
         s_tot_comp = slice_df["total_componentes"].to_numpy()
         s_comp_disp = slice_df["componentes_disponiveis"].to_numpy()
@@ -2855,10 +2901,10 @@ def analisar_itens_finais(
 
         for (
             of_v, op_v, eh_r_v, it_p_v, fb_p_v, it_v, desc_v, ped_v, fab_v, cli_v,
-            sal_v, ab_v, ent_v, tc_v, cd_v, cf_v, perc_v, st_v, sim_v, os_v,
+            sal_v, ab_v, ent_op_v, ent_v, tc_v, cd_v, cf_v, perc_v, st_v, sim_v, os_v,
         ) in zip(
             s_ordem_fila, s_ordem_op, s_eh_raiz, s_item_pai, s_fab_pai, s_item, s_desc, s_ped, s_fab, s_cli,
-            s_saldo, s_dt_ab, s_dt_ent, s_tot_comp, s_comp_disp, s_comp_falt, s_perc, s_status, s_sim, s_orig_sim,
+            s_saldo, s_dt_ab, s_dt_ent_op, s_dt_ent, s_tot_comp, s_comp_disp, s_comp_falt, s_perc, s_status, s_sim, s_orig_sim,
         ):
             saldo_val = 1.0
             if pd.notna(sal_v):
@@ -2881,6 +2927,7 @@ def analisar_itens_finais(
                     "cliente": str(cli_v or ""),
                     "saldo": round(saldo_val, 2) if saldo_val % 1 != 0 else int(saldo_val),
                     "data_abertura": str(ab_v or ""),
+                    "data_entrega_op": str(ent_op_v or ""),
                     "entrega": str(ent_v or ""),
                     "total_componentes": int(tc_v),
                     "componentes_disponiveis": int(cd_v),
@@ -3731,6 +3778,7 @@ def exportar_analise_excel(
         "cliente": "Cliente",
         "saldo": "Saldo Pedido",
         "data_abertura": "Data Abertura OP",
+        "data_entrega_op": "Data Entrega OP",
         "entrega": "Data Entrega",
         "total_componentes": "Total Insumos",
         "componentes_disponiveis": "Insumos Disponíveis",
@@ -3851,14 +3899,20 @@ def obter_matriz_faltantes_producao(
       - locais_componente: lista de locais do componente produzido selecionados (vazio = todos)
       - baixa: 'todos' | 'S' | 'N'
       - escopo_abatimento: 'global' (respeita fila global) | 'filtrado' (abate estoque apenas entre os locais marcados)
-      - data_inicio / data_fim: filtro de janela de Data de Abertura da OP do item pai
+      - tipo_data: 'entrega_pedido' (padrão) | 'abertura_op' | 'entrega_op'
+      - data_inicio / data_fim: filtro de janela pela data selecionada em `tipo_data`
       - busca: filtro textual por código/descrição de componente, item final ou pedido
     """
     filtros = filtros or {}
     slim_flag = bool(slim)
+    tipo_data_filtro = _normalizar_tipo_data(filtros.get("tipo_data"), padrao="entrega_pedido")
     sess = obter_sessao(session_id)
     lock_matriz, cache_matriz_map, sim_ver = _selecionar_cache(sess, "matriz")
-    filtros_json = json.dumps(filtros, sort_keys=True, default=str)
+    filtros_json = json.dumps(
+        {**filtros, "tipo_data": tipo_data_filtro},
+        sort_keys=True,
+        default=str,
+    )
     hoje_d1_iso = (datetime.now().date() + timedelta(days=1)).isoformat()
     cache_key = (_cache_timestamp, sim_ver, hoje_d1_iso, slim_flag, filtros_json)
     with lock_matriz:
@@ -3941,8 +3995,10 @@ def obter_matriz_faltantes_producao(
         "_ordem_fila",
         "_dt_abertura_sort",
         "_dt_entrega_sort",
+        "_dt_entrega_op_sort",
         "_dt_abertura_br",
         "_dt_entrega_br",
+        "_dt_entrega_op_br",
         "raiz_Descricao",
         "raiz_Cliente",
         "raiz_Saldo",
@@ -3956,7 +4012,7 @@ def obter_matriz_faltantes_producao(
         how="left",
     )
 
-    # Aplica filtros de Local do Item Final, Local do Componente Produzido e Janela de Entrega do Pedido
+    # Aplica filtros de Local do Item Final, Local do Componente Produzido e Janela de Período
     mask = pd.Series(True, index=comp_p.index)
 
     if locais_pai_sel:
@@ -3965,17 +4021,24 @@ def obter_matriz_faltantes_producao(
     if locais_comp_sel:
         mask &= comp_p["fabrica_componente"].astype(str).str.strip().str.upper().isin(locais_comp_sel)
 
+    if tipo_data_filtro == "abertura_op" and "_dt_abertura_sort" in comp_p.columns:
+        col_data_matriz = "_dt_abertura_sort"
+    elif tipo_data_filtro == "entrega_op" and "_dt_entrega_op_sort" in comp_p.columns:
+        col_data_matriz = "_dt_entrega_op_sort"
+    else:
+        col_data_matriz = "_dt_entrega_sort"
+
     if data_inicio_raw and str(data_inicio_raw).strip():
         dt_in_str = str(data_inicio_raw).strip()
         dt_in = pd.to_datetime(dt_in_str, errors="coerce", dayfirst="/" in dt_in_str)
-        if pd.notna(dt_in) and "_dt_entrega_sort" in comp_p.columns:
-            mask &= comp_p["_dt_entrega_sort"].dt.floor("D") >= dt_in.floor("D")
+        if pd.notna(dt_in) and col_data_matriz in comp_p.columns:
+            mask &= comp_p[col_data_matriz].dt.floor("D") >= dt_in.floor("D")
 
     if data_fim_raw and str(data_fim_raw).strip():
         dt_fi_str = str(data_fim_raw).strip()
         dt_fi = pd.to_datetime(dt_fi_str, errors="coerce", dayfirst="/" in dt_fi_str)
-        if pd.notna(dt_fi) and "_dt_entrega_sort" in comp_p.columns:
-            mask &= comp_p["_dt_entrega_sort"].dt.floor("D") <= dt_fi.floor("D")
+        if pd.notna(dt_fi) and col_data_matriz in comp_p.columns:
+            mask &= comp_p[col_data_matriz].dt.floor("D") <= dt_fi.floor("D")
 
     comp_filtrado = comp_p[mask].copy()
 
@@ -4494,6 +4557,7 @@ def _construir_grupos_por_local_item(
             "cliente": str(row.get("raiz_Cliente") or ""),
             "saldo": round(saldo_val, 2) if saldo_val % 1 != 0 else int(saldo_val),
             "data_abertura": str(row.get("_dt_abertura_br") or ""),
+            "data_entrega_op": str(row.get("_dt_entrega_op_br") or ""),
             "entrega": str(row.get("_dt_entrega_br") or ""),
             "simulado": bool(row.get("simulado", False)),
             "origem_simulacao": str(row.get("origem_simulacao") or ""),

@@ -134,8 +134,11 @@ def calc_data(dfs):
         "Representante",
         "Entrega Pedido",
         "Data Abertura",
+        "Data Entrega",
     ]
     ordens = raw_ordens[[c for c in cols_ord if c in raw_ordens.columns]].copy()
+    if "Data Entrega" not in ordens.columns:
+        ordens["Data Entrega"] = pd.NaT
     ordens = ordens.rename(
         columns={"Ordem": "Ordem Prod", "Saldo": "Saldo Prod"}
     )
@@ -147,9 +150,11 @@ def calc_data(dfs):
     if "Item" in ordens.columns:
         ordens["Item"] = ordens["Item"].astype(str).str.strip()
 
-    colunas = ["Entrega Pedido", "Data Abertura"]
+    colunas = ["Entrega Pedido", "Data Abertura", "Data Entrega"]
     for col in colunas:
         if col in ordens.columns:
+            if pd.api.types.is_datetime64_any_dtype(ordens[col]):
+                continue
             ordens[col] = (
                 ordens[col]
                 .astype(str)
@@ -201,6 +206,7 @@ def calc_data(dfs):
                 "Representante",
                 "Entrega Pedido",
                 "Data Abertura",
+                "Data Entrega",
             ]
         ].rename(columns={"Ordem Prod": "Ordem", "Saldo Prod": "Saldo"}),
         left_on="Ordem Cons",
@@ -260,6 +266,7 @@ def calc_data(dfs):
         "Fábrica",
         "Ordem",
         "Data Abertura",
+        "Data Entrega",
         "Baixa",
         "Den. Item",
     ]
@@ -289,6 +296,7 @@ def calc_data(dfs):
         "Representante",
         "Entrega Pedido",
         "Data Abertura",
+        "Data Entrega",
         "Saldo",
         "Baixa",
     ]

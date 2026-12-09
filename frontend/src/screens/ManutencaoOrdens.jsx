@@ -1891,12 +1891,13 @@ export default function ManutencaoOrdens({
                 <div className="relative h-full flex items-center bg-[#F5F5F5] border-r border-[#E0E0E0]">
                   <select
                     id={tipoDataId}
+                    name="tipo_data"
                     aria-label="Referência de data"
                     value={filtros.tipo_data}
                     onChange={(e) => atualizarFiltro({ tipo_data: e.target.value })}
                     className="select-custom h-full bg-transparent pl-2 pr-5 text-[11px] font-medium text-[#1A1A1A] cursor-pointer focus:outline-none"
                   >
-                    <option value="entrega_atual">Entrega Atual</option>
+                    <option value="entrega_atual">Entrega da OP (Atual)</option>
                     <option value="data_sugerida">Data Sugerida</option>
                     <option value="entrega_pedido_raiz">Entrega Pedido Raiz</option>
                   </select>

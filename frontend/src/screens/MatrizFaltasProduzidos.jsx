@@ -287,6 +287,8 @@ export default function MatrizFaltasProduzidos({
   setMatrizEscopoAbatimento,
   matrizBaixa = "todos",
   setMatrizBaixa,
+  matrizTipoData = "entrega_pedido",
+  setMatrizTipoData = () => {},
   matrizDataInicio = "",
   setMatrizDataInicio,
   matrizDataFim = "",
@@ -303,8 +305,15 @@ export default function MatrizFaltasProduzidos({
   const baseId = useId();
   const escopoId = `${baseId}-escopo`;
   const baixaId = `${baseId}-baixa`;
+  const tipoDataId = `${baseId}-tipo-data`;
   const dataInicioId = `${baseId}-data-ini`;
   const dataFimId = `${baseId}-data-fim`;
+  const rotuloDataPeriodo =
+    matrizTipoData === "abertura_op"
+      ? "Abertura da OP"
+      : matrizTipoData === "entrega_op"
+      ? "Entrega da OP"
+      : "Entrega do Pedido";
 
   const [buscaLocal, setBuscaLocal] = useState(matrizBuscaItem);
   const debouncedBusca = useDebounce(buscaLocal, 250);
@@ -737,31 +746,55 @@ export default function MatrizFaltasProduzidos({
                   </div>
 
                   <div>
-                    <label htmlFor={dataInicioId} className="text-[10px] text-[#757575] uppercase block mb-1">
-                      Entrega do Pedido (Opcional)
+                    <label htmlFor={tipoDataId} className="text-[10px] text-[#757575] uppercase block mb-1">
+                      Período (Opcional)
                     </label>
+                    <div className="relative flex items-center mb-1.5">
+                      <select
+                        id={tipoDataId}
+                        name="tipo_data"
+                        aria-label="Referência de data do período"
+                        value={matrizTipoData}
+                        onChange={(e) => setMatrizTipoData(e.target.value)}
+                        className="select-custom touch-target w-full appearance-none text-xs py-1.5 pl-2.5 pr-7 border border-[#E8E8E8] rounded-xs bg-white focus:border-[#1A1A1A] focus:ring-0 cursor-pointer"
+                      >
+                        <option value="entrega_pedido">Entrega do Pedido</option>
+                        <option value="abertura_op">Abertura da OP</option>
+                        <option value="entrega_op">Entrega da OP</option>
+                      </select>
+                      <Icon
+                        name="expand_more"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-2 w-4 h-4 shrink-0 text-[#757575]"
+                      />
+                    </div>
                     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
+                      <label htmlFor={dataInicioId} className="sr-only">
+                        Data inicial de {rotuloDataPeriodo}
+                      </label>
                       <input
                         id={dataInicioId}
+                        name="data_inicio"
                         type="date"
-                        aria-label="Data inicial de Entrega do Pedido"
+                        aria-label={`Data inicial de ${rotuloDataPeriodo}`}
                         value={matrizDataInicio}
                         onChange={(e) => setMatrizDataInicio(e.target.value)}
                         className="touch-target w-full min-w-0 text-xs py-1 px-2 border border-[#E8E8E8] rounded-xs bg-white focus:border-[#1A1A1A] focus:ring-0 font-mono"
-                        title="Data inicial de Entrega do Pedido"
+                        title={`Data inicial de ${rotuloDataPeriodo}`}
                       />
                       <span className="text-[10px] text-[#757575] shrink-0" aria-hidden="true">até</span>
                       <label htmlFor={dataFimId} className="sr-only">
-                        Data final de Entrega do Pedido
+                        Data final de {rotuloDataPeriodo}
                       </label>
                       <input
                         id={dataFimId}
+                        name="data_fim"
                         type="date"
-                        aria-label="Data final de Entrega do Pedido"
+                        aria-label={`Data final de ${rotuloDataPeriodo}`}
                         value={matrizDataFim}
                         onChange={(e) => setMatrizDataFim(e.target.value)}
                         className="touch-target w-full min-w-0 text-xs py-1 px-2 border border-[#E8E8E8] rounded-xs bg-white focus:border-[#1A1A1A] focus:ring-0 font-mono"
-                        title="Data final de Entrega do Pedido"
+                        title={`Data final de ${rotuloDataPeriodo}`}
                       />
                     </div>
                   </div>

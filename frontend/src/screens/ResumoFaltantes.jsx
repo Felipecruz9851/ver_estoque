@@ -637,12 +637,14 @@ export default function ResumoFaltantes({
           />
           <div className="relative flex items-center">
             <select
+              name="tipo_data"
               aria-label="Tipo de data para o período"
               className={`${campoCls} select-custom appearance-none pr-6 cursor-pointer`}
               value={filtroTipoData}
               onChange={(e) => setFiltroTipoData(e.target.value)}
             >
               <option value="abertura_op">Abertura da OP</option>
+              <option value="entrega_op">Entrega da OP</option>
               <option value="entrega_pedido">Entrega do pedido</option>
             </select>
             <Icon

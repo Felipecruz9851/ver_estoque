@@ -2,7 +2,7 @@
 modulo: "Tela_Manutencao_Ordens"
 tipo: "frontend"
 linguagem: "javascript"
-data_atualizacao: 2026-12-08
+data_atualizacao: 2026-12-09
 tags: [frontend, react, ui, manutencao-ordens, lider-design, acessibilidade]
 ---
 
@@ -14,7 +14,7 @@ tags: [frontend, react, ui, manutencao-ordens, lider-design, acessibilidade]
 
 - **Acesso à Configuração de Fábricas:** botão **Configurar Fábricas** na `Topbar` (com badge de contagem de fábricas customizadas via `configResumo`) abrindo `[[Tela_Configuracao_Fabricas]]`.
 - **KPIs Gerenciais (5 cards clicáveis):** Ordens Avaliadas (com contagem em atraso), Podem Postergar (destacando atrasadas postergáveis), Críticas, Sem Demanda Ativa e Desdobramento Possível.
-- **Filtros:** Seletor de Fábricas/Locais reutilizando `[[Modal_Filtro_Fabrica_Local]]` (pré-selecionado nos grupos de componentes `UNILIDER COMPONENTES`, `ESTOFADOS COMPONENTES`, `SALA DE JANTAR`), chips de status (`PODE_POSTERGAR`, `CRITICA`, `MANTER`, `SEM_DEMANDA`, `PRIORIDADE_2030`), toggles (`Apenas Atrasadas`, `Com Desdobramento`, `Prazo Provisório`), seletor `Ordens 2030`, âncora, busca livre debounced, período de datas e ordenação.
+- **Filtros:** Seletor de Fábricas/Locais reutilizando `[[Modal_Filtro_Fabrica_Local]]` (pré-selecionado nos grupos de componentes `UNILIDER COMPONENTES`, `ESTOFADOS COMPONENTES`, `SALA DE JANTAR`), chips de status (`PODE_POSTERGAR`, `CRITICA`, `MANTER`, `SEM_DEMANDA`, `PRIORIDADE_2030`), toggles (`Apenas Atrasadas`, `Com Desdobramento`, `Prazo Provisório`), seletor `Ordens 2030`, âncora, busca livre debounced, período de datas (`Entrega da OP (Atual)`, `Data Sugerida` e `Entrega Pedido Raiz`) e ordenação.
 - **Tabela Responsiva (`responsive-table`):** container com `tabIndex={0}`, `role="region"`, `<thead>` `sticky top-0 z-10`, paginação incremental e badges `ATRASO`, `2030`, `2030 → Pai`, `Paralela`, `Lote/Estoque`, `Prazo provisório` além de exibição discreta de `Ab. sug: DD/MM/AAAA`.
 - **Modal Drill-Down (`<dialog closedby="any">`):** barra proporcional de desdobramento em 3 segmentos distintos (`Crítica / Imediata` = `qtd_critica`, `Postergável (futuro)` = `max(0, qtd_postergavel - qtd_sem_demanda)`, `Sem Demanda` = `qtd_sem_demanda`), abertura sugerida (`Ab. sug.`), tabela de fatias, stepper vertical nível a nível da árvore de impacto (com selos `Paralela`, `2030 → Adotou Abertura Pai` e `Ab. Teór`) e lista FIFO das demais OPs do mesmo item.
 - **Modal Documentação: Prazos, Pendências & Guia (`<dialog closedby="any">`):** aberto pelo botão **Documentação & Prazos** na `Topbar`, possui `role="tablist"` em linha única com navegação por teclado (`ArrowLeft`, `ArrowRight`, `Home`, `End` com *selection follows focus*, roving `tabIndex`, `scrollIntoView` e indicador visual em `::after` via `aria-selected`, WCAG 1.4.1):
