@@ -481,6 +481,8 @@ def avaliar_manutencao_ordens(
                     "data_abertura_iso": _fmt_iso(o.data_abertura),
                     "data_entrega_atual": _fmt_br(o.data_entrega),
                     "data_entrega_atual_iso": _fmt_iso(o.data_entrega),
+                    "entrega_pedido": _fmt_br(o.entrega_pedido),
+                    "entrega_pedido_iso": _fmt_iso(o.entrega_pedido),
                     "data_limite_teorica": "",
                     "data_limite_teorica_iso": "",
                     "data_sugerida": "",
@@ -889,6 +891,8 @@ def avaliar_manutencao_ordens(
                     "data_abertura_iso": _fmt_iso(o.data_abertura),
                     "data_entrega_atual": _fmt_br(o.data_entrega),
                     "data_entrega_atual_iso": _fmt_iso(o.data_entrega),
+                    "entrega_pedido": _fmt_br(o.entrega_pedido),
+                    "entrega_pedido_iso": _fmt_iso(o.entrega_pedido),
                     "data_limite_teorica": "",
                     "data_limite_teorica_iso": "",
                     "data_sugerida": "",
@@ -1103,6 +1107,8 @@ def avaliar_manutencao_ordens(
                 "data_abertura_iso": _fmt_iso(o.data_abertura),
                 "data_entrega_atual": _fmt_br(o.data_entrega),
                 "data_entrega_atual_iso": _fmt_iso(o.data_entrega),
+                "entrega_pedido": _fmt_br(o.entrega_pedido),
+                "entrega_pedido_iso": _fmt_iso(o.entrega_pedido),
                 "data_limite_teorica": _fmt_br(dt_lim_teorica),
                 "data_limite_teorica_iso": _fmt_iso(dt_lim_teorica),
                 "data_sugerida": _fmt_br(dt_sugerida),
@@ -1201,11 +1207,27 @@ def _aplicar_filtros_manutencao(
     apenas_atrasadas = bool(f.get("apenas_atrasadas", False))
     apenas_desdobr = bool(f.get("apenas_desdobramento", False))
     apenas_pend = bool(f.get("apenas_prazo_pendente", False))
-    filtro_2030 = str(f.get("filtro_2030") or "todos").strip().lower()
+    filtro_2030_raw = str(f.get("filtro_2030") or "todos").strip().lower()
+    if filtro_2030_raw in ("incluir_fora_periodo", "sempre_incluir", "incluir_2030"):
+        filtro_2030 = "incluir_fora_periodo"
+    elif filtro_2030_raw in ("excluir_2030", "ocultar_2030"):
+        filtro_2030 = "excluir_2030"
+    elif filtro_2030_raw == "apenas_2030":
+        filtro_2030 = "apenas_2030"
+    else:
+        filtro_2030 = "todos"
     origem_ancora = str(f.get("origem_ancora") or "todos").strip().lower()
     busca = str(f.get("busca") or "").strip().upper()
 
-    tipo_data = str(f.get("tipo_data") or "entrega_atual").strip().lower()
+    tipo_data_raw = str(f.get("tipo_data") or "entrega_op").strip().lower()
+    if tipo_data_raw in ("abertura_op", "abertura"):
+        tipo_data = "abertura_op"
+    elif tipo_data_raw in ("entrega_pedido", "entrega_pedido_raiz", "entrega"):
+        tipo_data = "entrega_pedido"
+    elif tipo_data_raw == "data_sugerida":
+        tipo_data = "data_sugerida"
+    else:
+        tipo_data = "entrega_op"
     dt_ini = _parse_data_date(f.get("data_inicio"))
     dt_fim = _parse_data_date(f.get("data_fim"))
 
@@ -1229,20 +1251,26 @@ def _aplicar_filtros_manutencao(
             continue
 
         if dt_ini or dt_fim:
-            if tipo_data == "data_sugerida":
+            if tipo_data == "abertura_op":
+                dt_alvo = _parse_data_date(r.get("data_abertura_iso"))
+            elif tipo_data == "data_sugerida":
                 dt_alvo = _parse_data_date(r.get("data_sugerida_iso"))
-            elif tipo_data == "entrega_pedido_raiz":
+            elif tipo_data == "entrega_pedido":
                 garg = r.get("gargalo") or {}
-                dt_alvo = _parse_data_date(garg.get("raiz_entrega_pedido"))
-            elif tipo_data in ("entrega_atual", "entrega_op"):
-                dt_alvo = _parse_data_date(r.get("data_entrega_atual_iso"))
+                dt_alvo = _parse_data_date(
+                    garg.get("raiz_entrega_pedido") or r.get("entrega_pedido_iso")
+                )
             else:
                 dt_alvo = _parse_data_date(r.get("data_entrega_atual_iso"))
-            if dt_alvo is None:
-                continue
-            if dt_ini and dt_alvo < dt_ini:
-                continue
-            if dt_fim and dt_alvo > dt_fim:
+            dentro_periodo = (
+                dt_alvo is not None
+                and (not dt_ini or dt_alvo >= dt_ini)
+                and (not dt_fim or dt_alvo <= dt_fim)
+            )
+            if filtro_2030 == "incluir_fora_periodo":
+                if not (dentro_periodo or r["eh_2030"]):
+                    continue
+            elif not dentro_periodo:
                 continue
 
         if busca:
@@ -1307,22 +1335,89 @@ def filtrar_e_paginar_manutencao(
     page: int = 0,
     page_size: int = 50,
 ) -> Dict[str, Any]:
-    """Aplica filtros, calcula KPIs sobre o recorte e pagina os registros."""
+    """Aplica filtros, calcula KPIs (quantidades e saldos) sobre o recorte e pagina os registros."""
     filtradas = _aplicar_filtros_manutencao(avaliacao, filtros)
+
+    total_em_atraso = 0
+    total_pode_postergar = 0
+    total_atrasadas_postergaveis = 0
+    total_criticas = 0
+    total_manter = 0
+    total_sem_demanda = 0
+    total_prioridade_2030 = 0
+    total_desdobramento = 0
+    total_prazo_pendente = 0
+
+    saldo_avaliadas = 0.0
+    saldo_em_atraso = 0.0
+    saldo_pode_postergar = 0.0
+    saldo_atrasadas_postergaveis = 0.0
+    saldo_criticas = 0.0
+    saldo_manter = 0.0
+    saldo_sem_demanda = 0.0
+    saldo_prioridade_2030 = 0.0
+    saldo_desdobramento = 0.0
+    saldo_prazo_pendente = 0.0
+
+    for r in filtradas:
+        saldo_r = float(r.get("saldo") or 0.0)
+        status_r = r["status"]
+        em_atraso_r = bool(r["em_atraso"])
+
+        saldo_avaliadas += saldo_r
+
+        if em_atraso_r:
+            total_em_atraso += 1
+            saldo_em_atraso += saldo_r
+
+        if status_r == "PODE_POSTERGAR":
+            total_pode_postergar += 1
+            saldo_pode_postergar += saldo_r
+            if em_atraso_r:
+                total_atrasadas_postergaveis += 1
+                saldo_atrasadas_postergaveis += saldo_r
+        elif status_r == "CRITICA":
+            total_criticas += 1
+            saldo_criticas += saldo_r
+        elif status_r == "MANTER":
+            total_manter += 1
+            saldo_manter += saldo_r
+        elif status_r == "SEM_DEMANDA":
+            total_sem_demanda += 1
+            saldo_sem_demanda += saldo_r
+        elif status_r == "PRIORIDADE_2030":
+            total_prioridade_2030 += 1
+            saldo_prioridade_2030 += saldo_r
+
+        if r["pode_desdobrar"]:
+            total_desdobramento += 1
+            saldo_desdobramento += saldo_r
+
+        if r["cadeia_tem_prazo_pendente"]:
+            total_prazo_pendente += 1
+            saldo_prazo_pendente += saldo_r
 
     metricas = {
         "total_avaliadas": len(filtradas),
-        "total_em_atraso": sum(1 for r in filtradas if r["em_atraso"]),
-        "total_pode_postergar": sum(1 for r in filtradas if r["status"] == "PODE_POSTERGAR"),
-        "total_atrasadas_postergaveis": sum(
-            1 for r in filtradas if r["em_atraso"] and r["status"] == "PODE_POSTERGAR"
-        ),
-        "total_criticas": sum(1 for r in filtradas if r["status"] == "CRITICA"),
-        "total_manter": sum(1 for r in filtradas if r["status"] == "MANTER"),
-        "total_sem_demanda": sum(1 for r in filtradas if r["status"] == "SEM_DEMANDA"),
-        "total_prioridade_2030": sum(1 for r in filtradas if r["status"] == "PRIORIDADE_2030"),
-        "total_desdobramento": sum(1 for r in filtradas if r["pode_desdobrar"]),
-        "total_prazo_pendente": sum(1 for r in filtradas if r["cadeia_tem_prazo_pendente"]),
+        "total_em_atraso": total_em_atraso,
+        "total_pode_postergar": total_pode_postergar,
+        "total_atrasadas_postergaveis": total_atrasadas_postergaveis,
+        "total_criticas": total_criticas,
+        "total_manter": total_manter,
+        "total_sem_demanda": total_sem_demanda,
+        "total_prioridade_2030": total_prioridade_2030,
+        "total_desdobramento": total_desdobramento,
+        "total_prazo_pendente": total_prazo_pendente,
+        "saldo_avaliadas": round(saldo_avaliadas, 2),
+        "saldo_em_atraso": round(saldo_em_atraso, 2),
+        "saldo_pode_postergar": round(saldo_pode_postergar, 2),
+        "saldo_atrasadas_postergaveis": round(saldo_atrasadas_postergaveis, 2),
+        "saldo_criticas": round(saldo_criticas, 2),
+        "saldo_manter": round(saldo_manter, 2),
+        "saldo_sem_demanda": round(saldo_sem_demanda, 2),
+        "saldo_prioridade_2030": round(saldo_prioridade_2030, 2),
+        "saldo_desdobramento": round(saldo_desdobramento, 2),
+        "saldo_prazo_pendente": round(saldo_prazo_pendente, 2),
     }
 
     p = max(0, int(page or 0))

@@ -765,6 +765,29 @@ def test_endpoints_fastapi_manutencao_ordens():
     assert dados_lista["total_registros"] > 0
     assert len(dados_lista["itens"]) > 0
     assert "metricas" in dados_lista
+    m_api = dados_lista["metricas"]
+    for chave_saldo in (
+        "saldo_avaliadas",
+        "saldo_em_atraso",
+        "saldo_pode_postergar",
+        "saldo_atrasadas_postergaveis",
+        "saldo_criticas",
+        "saldo_manter",
+        "saldo_sem_demanda",
+        "saldo_prioridade_2030",
+        "saldo_desdobramento",
+        "saldo_prazo_pendente",
+    ):
+        assert chave_saldo in m_api
+        assert isinstance(m_api[chave_saldo], (int, float))
+
+    assert (
+        m_api["saldo_pode_postergar"]
+        + m_api["saldo_criticas"]
+        + m_api["saldo_manter"]
+        + m_api["saldo_sem_demanda"]
+        + m_api["saldo_prioridade_2030"]
+    ) == pytest.approx(m_api["saldo_avaliadas"], abs=0.05)
 
     op_exemplo = dados_lista["itens"][0]["ordem"]
     resp_det = client.post(
@@ -1317,3 +1340,233 @@ def test_endpoints_fastapi_configuracao_fabricas(tmp_path, monkeypatch):
         assert por_fab_rest["METALURGIA"]["customizada"] is False
     finally:
         service._invalidar_cache_manutencao()
+
+
+def test_metricas_saldos_por_cenario():
+    # Raiz 13001 (CADEIRAS 4 d.u., Entrega 04/12/2026) -> nec 30/11/2026 (< DATA_REF 03/12)
+    # Raiz 13002 (CADEIRAS 4 d.u., Entrega 17/12/2026) -> nec 11/12/2026
+    ordens = _df_ordens(
+        [
+            _ordem_row("13001", "8CAD13A", "CADEIRAS", 12.5, data_entrega="04/12/2026", pedido="9801"),
+            _ordem_row("13002", "8CAD13B", "CADEIRAS", 30.0, data_entrega="17/12/2026", pedido="9802"),
+            # CRITICA + em_atraso + prazo_pendente (8MEP0001CC em CC FABRI03)
+            _ordem_row("13101", "8MEP0001CC", "CC FABRI03", 12.5, data_entrega="01/12/2026"),
+            # PODE_POSTERGAR + em_atraso + pode_desdobrar (consome 5 de 20 -> sobra 15 sem demanda)
+            _ordem_row("13102", "8CADEPETD002CC", "CC FABRI03", 20.0, data_entrega="01/12/2026"),
+            # PODE_POSTERGAR (sem atraso, sem desdobramento)
+            _ordem_row("13103", "8CADEPETD003CC", "CC FABRI03", 7.25, data_entrega="04/12/2026"),
+            # MANTER
+            _ordem_row("13104", "8CADEPETD004CC", "CC FABRI03", 8.0, data_entrega="11/12/2026"),
+            # PRIORIDADE_2030
+            _ordem_row("13105", "8CADEPETD005CC", "CC FABRI03", 5.0, data_entrega="10/06/2030"),
+            # SEM_DEMANDA + em_atraso
+            _ordem_row("13106", "8CADEPETD006CC", "CC FABRI03", 3.75, data_entrega="02/12/2026"),
+        ]
+    )
+    cons = _df_cons(
+        [
+            _cons_row("13001", "8MEP0001CC", 12.5),
+            _cons_row("13002", "8CADEPETD002CC", 5.0),
+            _cons_row("13002", "8CADEPETD003CC", 7.25),
+            _cons_row("13002", "8CADEPETD004CC", 8.0),
+            _cons_row("13002", "8CADEPETD005CC", 5.0),
+        ]
+    )
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_FABRICAS_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas={},
+    )
+
+    res_todos = manutencao_ordens.filtrar_e_paginar_manutencao(av)
+    m = res_todos["metricas"]
+
+    assert m["total_avaliadas"] == 6
+    assert m["total_em_atraso"] == 3
+    assert m["total_pode_postergar"] == 2
+    assert m["total_atrasadas_postergaveis"] == 1
+    assert m["total_criticas"] == 1
+    assert m["total_manter"] == 1
+    assert m["total_sem_demanda"] == 1
+    assert m["total_prioridade_2030"] == 1
+    assert m["total_desdobramento"] == 1
+    assert m["total_prazo_pendente"] == 1
+
+    assert m["saldo_avaliadas"] == 56.5
+    assert m["saldo_em_atraso"] == 36.25
+    assert m["saldo_pode_postergar"] == 27.25
+    assert m["saldo_atrasadas_postergaveis"] == 20.0
+    assert m["saldo_criticas"] == 12.5
+    assert m["saldo_manter"] == 8.0
+    assert m["saldo_sem_demanda"] == 3.75
+    assert m["saldo_prioridade_2030"] == 5.0
+    assert m["saldo_desdobramento"] == 20.0
+    assert m["saldo_prazo_pendente"] == 12.5
+
+    assert (
+        round(
+            m["saldo_pode_postergar"]
+            + m["saldo_criticas"]
+            + m["saldo_manter"]
+            + m["saldo_sem_demanda"]
+            + m["saldo_prioridade_2030"],
+            2,
+        )
+        == m["saldo_avaliadas"]
+    )
+
+    res_crit = manutencao_ordens.filtrar_e_paginar_manutencao(av, {"status": "CRITICA"})
+    mc = res_crit["metricas"]
+    assert mc["total_avaliadas"] == 1
+    assert mc["total_criticas"] == 1
+    assert mc["total_pode_postergar"] == 0
+    assert mc["saldo_avaliadas"] == 12.5
+    assert mc["saldo_criticas"] == 12.5
+    assert mc["saldo_em_atraso"] == 12.5
+    assert mc["saldo_prazo_pendente"] == 12.5
+    assert mc["saldo_pode_postergar"] == 0.0
+
+
+def test_filtros_periodo_e_2030_manutencao_ordens():
+    # Raiz 1401 (CADEIRAS, Rep 0 -> margem 1, LT 4 d.u., Entrega Pedido = 18/12/2026)
+    # -> data_alvo_pronto = 17/12/2026 -> abertura teorica = 11/12/2026
+    # Filha 1402 (CC FABRI03): abertura 01/12/2026, entrega atual 10/12/2026, sugerida 11/12/2026, entrega pedido raiz 18/12/2026
+    # Filha 1403 (CC FABRI03): abertura 04/12/2026, entrega atual 15/12/2026, sem demanda (sugerida vazia), entrega_pedido propria 22/12/2026
+    # Filha 1404 (CC FABRI03, 2030): abertura 19/09/2030, entrega atual 15/06/2030, sem demanda
+    ordens = _df_ordens(
+        [
+            _ordem_row(
+                "1401",
+                "8CAD14",
+                "CADEIRAS",
+                10,
+                data_abertura="02/12/2026",
+                data_entrega="17/12/2026",
+                pedido="9401",
+                entrega_pedido="18/12/2026",
+                representante="0",
+            ),
+            _ordem_row(
+                "1402",
+                "8CADEPETD002CC",
+                "CC FABRI03",
+                10,
+                data_abertura="01/12/2026",
+                data_entrega="10/12/2026",
+            ),
+            _ordem_row(
+                "1403",
+                "8CADEPETD002CC",
+                "CC FABRI03",
+                5,
+                data_abertura="04/12/2026",
+                data_entrega="15/12/2026",
+                entrega_pedido="22/12/2026",
+            ),
+            _ordem_row(
+                "1404",
+                "8CADEPETD004CC",
+                "CC FABRI03",
+                5,
+                data_abertura="19/09/2030",
+                data_entrega="15/06/2030",
+            ),
+        ]
+    )
+    cons = _df_cons([_cons_row("1401", "8CADEPETD002CC", 10)])
+    av = manutencao_ordens.avaliar_manutencao_ordens(
+        ordens,
+        cons,
+        _df_estoque([]),
+        _DIVISAO_FABRICAS_TESTE,
+        data_referencia=DATA_REF,
+        config_fabricas={},
+    )
+
+    # 1. Abertura da OP ('abertura_op') estrita
+    res_ab = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "abertura_op", "data_inicio": "2026-12-03", "data_fim": "2026-12-10"},
+    )
+    assert {r["ordem"] for r in res_ab["itens"]} == {"1403"}
+
+    # 2. Entrega da OP ('entrega_op' e alias legado 'entrega_atual')
+    res_ent_op = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "entrega_op", "data_inicio": "2026-12-01", "data_fim": "2026-12-12"},
+    )
+    res_ent_atual = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "entrega_atual", "data_inicio": "2026-12-01", "data_fim": "2026-12-12"},
+    )
+    assert {r["ordem"] for r in res_ent_op["itens"]} == {"1402"}
+    assert {r["ordem"] for r in res_ent_atual["itens"]} == {"1402"}
+
+    # 3. Entrega do Pedido ('entrega_pedido' e alias legado 'entrega_pedido_raiz')
+    res_ent_ped = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "entrega_pedido", "data_inicio": "2026-12-18", "data_fim": "2026-12-19"},
+    )
+    res_ent_ped_leg = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "entrega_pedido_raiz", "data_inicio": "2026-12-18", "data_fim": "2026-12-19"},
+    )
+    assert {r["ordem"] for r in res_ent_ped["itens"]} == {"1402"}
+    assert {r["ordem"] for r in res_ent_ped_leg["itens"]} == {"1402"}
+
+    # Fallback para entrega_pedido própria da OP (1403 sem gargalo)
+    res_ent_ped_fb = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "entrega_pedido", "data_inicio": "2026-12-20", "data_fim": "2026-12-25"},
+    )
+    assert {r["ordem"] for r in res_ent_ped_fb["itens"]} == {"1403"}
+
+    # 4. Data Sugerida ('data_sugerida')
+    res_sug = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"tipo_data": "data_sugerida", "data_inicio": "2026-12-11", "data_fim": "2026-12-11"},
+    )
+    assert {r["ordem"] for r in res_sug["itens"]} == {"1402"}
+
+    # 5. Regras de Ordens 2030 frente ao período ('todos', 'incluir_fora_periodo', 'excluir_2030', 'apenas_2030')
+    res_2030_inc = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {
+            "tipo_data": "abertura_op",
+            "data_inicio": "2026-12-03",
+            "data_fim": "2026-12-10",
+            "filtro_2030": "incluir_fora_periodo",
+        },
+    )
+    assert {r["ordem"] for r in res_2030_inc["itens"]} == {"1403", "1404"}
+
+    res_2030_exc = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {"filtro_2030": "excluir_2030"},
+    )
+    assert {r["ordem"] for r in res_2030_exc["itens"]} == {"1402", "1403"}
+
+    res_2030_apenas_per = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {
+            "tipo_data": "entrega_op",
+            "data_inicio": "2030-06-01",
+            "data_fim": "2030-06-30",
+            "filtro_2030": "apenas_2030",
+        },
+    )
+    assert {r["ordem"] for r in res_2030_apenas_per["itens"]} == {"1404"}
+
+    res_2030_apenas_fora = manutencao_ordens.filtrar_e_paginar_manutencao(
+        av,
+        {
+            "tipo_data": "entrega_op",
+            "data_inicio": "2026-12-01",
+            "data_fim": "2026-12-31",
+            "filtro_2030": "apenas_2030",
+        },
+    )
+    assert res_2030_apenas_fora["itens"] == []

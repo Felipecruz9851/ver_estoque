@@ -1,7 +1,7 @@
 ---
 modulo: "Manutencao_Ordens_Componentes"
 tipo: "dominio"
-data_atualizacao: 2026-12-08
+data_atualizacao: 2026-12-09
 tags: [regras-negocio, manutencao-ordens, componentes, arvore, fifo, desdobramento]
 ---
 
@@ -37,6 +37,9 @@ tags: [regras-negocio, manutencao-ordens, componentes, arvore, fifo, desdobramen
    - `PODE_POSTERGAR`: apenas quando `data_limite_teorica > dt_base_atual` (logo `variacao_du > 0`) e sem `2030` urgente na cadeia.
    - `MANTER`: `entrega_atual == data_limite_teorica >= hoje` sem `2030` urgente na cadeia (`variacao_du == 0`).
    - Propaga `cadeia_tem_prazo_pendente = True` quando qualquer elo utiliza subgrupo pendente de `[[Pendencias_Prazos_Producao]]`.
+6. **Métricas de Quantidade, Saldo por Cenário e Filtros de Período:**
+   - `filtrar_e_paginar_manutencao` acumula em passagem única sobre o recorte filtrado tanto as contagens (`total_*`) quanto os somatórios de saldo (`saldo_avaliadas`, `saldo_em_atraso`, `saldo_pode_postergar`, `saldo_atrasadas_postergaveis`, `saldo_criticas`, `saldo_manter`, `saldo_sem_demanda`, `saldo_prioridade_2030`, `saldo_desdobramento`, `saldo_prazo_pendente`), arredondados em 2 casas decimais.
+   - Os filtros de período e `2030` seguem os mesmos critérios das demais telas: `abertura_op` (`data_abertura_iso`), `entrega_op` / `entrega_atual` (`data_entrega_atual_iso`), `entrega_pedido` / `entrega_pedido_raiz` (`gargalo.raiz_entrega_pedido` com fallback para `entrega_pedido_iso` da própria OP) e `data_sugerida` (`data_sugerida_iso`), com janela estrita por padrão e opção explícita `incluir_fora_periodo` em `filtro_2030`.
 
 ## Dependências
 
