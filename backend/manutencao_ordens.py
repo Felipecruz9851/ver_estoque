@@ -1234,6 +1234,8 @@ def _aplicar_filtros_manutencao(
             elif tipo_data == "entrega_pedido_raiz":
                 garg = r.get("gargalo") or {}
                 dt_alvo = _parse_data_date(garg.get("raiz_entrega_pedido"))
+            elif tipo_data in ("entrega_atual", "entrega_op"):
+                dt_alvo = _parse_data_date(r.get("data_entrega_atual_iso"))
             else:
                 dt_alvo = _parse_data_date(r.get("data_entrega_atual_iso"))
             if dt_alvo is None:

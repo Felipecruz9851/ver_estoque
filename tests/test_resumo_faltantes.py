@@ -448,3 +448,138 @@ def test_pedidos_100_e_1000_desconsiderados_em_todos_os_escopos():
     for grp in res_falt.get("grupos_por_local_item") or []:
         for it in grp.get("itens") or []:
             assert it.get("pedido") not in peds_proib_str
+
+
+def test_filtro_periodo_entrega_op_todas_telas():
+    # 1. Disponibilidade de Estoque (todas_ops=False e todas_ops=True) com tipo_data='entrega_op'
+    res_base = service.analisar_itens_finais(
+        filtros={"todas_ops": False},
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    assert res_base["itens"]
+    entregas_op = [
+        datetime.strptime(it["data_entrega_op"], "%d/%m/%Y")
+        for it in res_base["itens"]
+        if it.get("data_entrega_op")
+    ]
+    assert len(entregas_op) > 0, "snapshot sem data_entrega_op preenchida"
+
+    res_2026_estrito = service.analisar_itens_finais(
+        filtros={"tipo_data": "entrega_op", "data_inicio": "2026-01-01", "data_fim": "2026-12-31"},
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    datas_2026 = [
+        datetime.strptime(it["data_entrega_op"], "%d/%m/%Y")
+        for it in res_2026_estrito["itens"]
+        if it.get("data_entrega_op")
+    ]
+    assert len(datas_2026) == len(res_2026_estrito["itens"]) > 0
+    assert all(datetime(2026, 1, 1) <= dt <= datetime(2026, 12, 31) for dt in datas_2026)
+
+    # Modo todas_ops=True também respeita data_entrega_op
+    res_todas_ops = service.analisar_itens_finais(
+        filtros={
+            "todas_ops": True,
+            "tipo_data": "entrega_op",
+            "data_inicio": "2026-12-01",
+            "data_fim": "2026-12-31",
+        },
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    datas_todas_ops = [
+        datetime.strptime(it["data_entrega_op"], "%d/%m/%Y")
+        for it in res_todas_ops["itens"]
+        if it.get("data_entrega_op")
+    ]
+    assert len(datas_todas_ops) == len(res_todas_ops["itens"]) > 0
+    assert all(datetime(2026, 12, 1) <= dt <= datetime(2026, 12, 31) for dt in datas_todas_ops)
+
+    # Modos de filtro_2030 sobre entrega_op
+    res_so_2030 = service.analisar_itens_finais(
+        filtros={"tipo_data": "entrega_op", "filtro_2030": "apenas_2030"},
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    qtd_ent_2030 = len(res_so_2030["itens"])
+    assert qtd_ent_2030 > 0
+    assert all(str(it.get("data_entrega_op") or "").endswith("2030") for it in res_so_2030["itens"])
+
+    res_inc_2030 = service.analisar_itens_finais(
+        filtros={
+            "tipo_data": "entrega_op",
+            "data_inicio": "2026-01-01",
+            "data_fim": "2026-12-31",
+            "filtro_2030": "incluir_fora_periodo",
+        },
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    assert len(res_inc_2030["itens"]) == len(res_2026_estrito["itens"]) + qtd_ent_2030
+
+    res_exc_2030 = service.analisar_itens_finais(
+        filtros={"tipo_data": "entrega_op", "filtro_2030": "excluir_2030"},
+        page=0,
+        page_size=20000,
+        session_id="t_ent_op",
+    )
+    assert not any(str(it.get("data_entrega_op") or "").endswith("2030") for it in res_exc_2030["itens"])
+
+    # Propagação em escopo filtrado
+    escopo = service._extrair_filtros_escopo_abatimento(
+        {"tipo_data": "entrega_op", "data_fim": "2026-12-31"}
+    )
+    assert escopo["tipo_data"] == "entrega_op"
+
+    # 2. Itens Faltantes (visao='por_item_pedido') com tipo_data='entrega_op' e escopo filtrado
+    res_falt = service.obter_resumo_faltantes(
+        {
+            "visao": "por_item_pedido",
+            "tipo_data": "entrega_op",
+            "data_inicio": "2026-12-01",
+            "data_fim": "2026-12-31",
+            "escopo_abatimento": "filtrado",
+        },
+        session_id="t_ent_op",
+    )
+    itens_falt = [
+        it
+        for grp in (res_falt.get("grupos_por_local_item") or [])
+        for it in (grp.get("itens") or [])
+    ]
+    assert itens_falt
+    for it in itens_falt:
+        dt_it = datetime.strptime(it["data_entrega_op"], "%d/%m/%Y")
+        assert datetime(2026, 12, 1) <= dt_it <= datetime(2026, 12, 31)
+
+    # 3. Matriz de Faltas Produzidos com tipo_data='entrega_op', 'abertura_op' e padrão 'entrega_pedido'
+    mat_ent_op = service.obter_matriz_faltantes_producao(
+        {"tipo_data": "entrega_op", "data_inicio": "2026-12-01", "data_fim": "2026-12-31"},
+        session_id="t_ent_op",
+    )
+    mat_ab_op = service.obter_matriz_faltantes_producao(
+        {"tipo_data": "abertura_op", "data_inicio": "2026-12-01", "data_fim": "2026-12-31"},
+        session_id="t_ent_op",
+    )
+    mat_ent_ped = service.obter_matriz_faltantes_producao(
+        {"data_inicio": "2026-12-01", "data_fim": "2026-12-31"},
+        session_id="t_ent_op",
+    )
+    mat_ent_ped_exp = service.obter_matriz_faltantes_producao(
+        {"tipo_data": "entrega_pedido", "data_inicio": "2026-12-01", "data_fim": "2026-12-31"},
+        session_id="t_ent_op",
+    )
+    assert mat_ent_ped["totais_gerais"] == mat_ent_ped_exp["totais_gerais"]
+    assert mat_ent_op["totais_gerais"]["soma_falta_geral"] > 0
+    assert mat_ab_op["totais_gerais"]["soma_falta_geral"] > 0
+    assert (
+        mat_ent_op["totais_gerais"]["soma_falta_geral"] != mat_ent_ped["totais_gerais"]["soma_falta_geral"]
+        or mat_ent_op["totais_gerais"]["soma_falta_geral"] != mat_ab_op["totais_gerais"]["soma_falta_geral"]
+    )

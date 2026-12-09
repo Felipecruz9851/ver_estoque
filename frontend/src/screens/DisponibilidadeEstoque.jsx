@@ -633,9 +633,10 @@ export default function DisponibilidadeEstoque({
                     value={filtroTipoData}
                     onChange={(e) => setFiltroTipoData(e.target.value)}
                     className="select-custom touch-target h-full appearance-none bg-transparent pl-2 pr-6 text-[11px] font-medium text-[#1A1A1A] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8B5A2B]"
-                    title="Alternar data base entre Abertura de OP e Entrega de Pedido"
+                    title="Alternar data base entre Abertura de OP, Entrega de OP e Entrega de Pedido"
                   >
                     <option value="abertura_op">Abertura de OP</option>
+                    <option value="entrega_op">Entrega de OP</option>
                     <option value="entrega_pedido">Entrega de Pedido</option>
                   </select>
                   <Icon
@@ -971,7 +972,11 @@ export default function DisponibilidadeEstoque({
                   {(filtroDataInicio || filtroDataFim) && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#F5F5F5] text-[#1A1A1A] border border-[#E0E0E0]">
                       <strong>
-                        {filtroTipoData === "entrega_pedido" ? "Entrega Pedido:" : "Abertura OP:"}
+                        {filtroTipoData === "entrega_pedido"
+                          ? "Entrega Pedido:"
+                          : filtroTipoData === "entrega_op"
+                          ? "Entrega OP:"
+                          : "Abertura OP:"}
                       </strong>{" "}
                       {formatarDataIsoBr(filtroDataInicio) || "Início"} até {formatarDataIsoBr(filtroDataFim) || "Fim"}
                       <button
