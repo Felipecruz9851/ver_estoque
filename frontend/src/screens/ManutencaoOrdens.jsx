@@ -1457,6 +1457,16 @@ export default function ManutencaoOrdens({
     total_prioridade_2030: 0,
     total_desdobramento: 0,
     total_prazo_pendente: 0,
+    saldo_avaliadas: 0,
+    saldo_em_atraso: 0,
+    saldo_pode_postergar: 0,
+    saldo_atrasadas_postergaveis: 0,
+    saldo_criticas: 0,
+    saldo_manter: 0,
+    saldo_sem_demanda: 0,
+    saldo_prioridade_2030: 0,
+    saldo_desdobramento: 0,
+    saldo_prazo_pendente: 0,
   },
   dataReferencia = "",
   locaisPadrao = [],
@@ -1641,6 +1651,11 @@ export default function ManutencaoOrdens({
           {/* KPI 1: Ordens Avaliadas */}
           <button
             type="button"
+            aria-pressed={
+              filtros.status === "todos" &&
+              !filtros.apenas_atrasadas &&
+              !filtros.apenas_desdobramento
+            }
             onClick={() =>
               atualizarFiltro({
                 status: "todos",
@@ -1648,9 +1663,9 @@ export default function ManutencaoOrdens({
                 apenas_desdobramento: false,
               })
             }
-            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 ${
+            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
               filtros.status === "todos" && !filtros.apenas_atrasadas && !filtros.apenas_desdobramento
-                ? "border-[#1A1A1A]"
+                ? "border-[#1A1A1A] ring-1 ring-[#1A1A1A]/15"
                 : "border-[#EAEAEA] hover:border-[#D5D5D5]"
             }`}
           >
@@ -1662,14 +1677,23 @@ export default function ManutencaoOrdens({
             </div>
             <div className="mt-2.5">
               {isInitialLoading ? (
-                <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                <>
+                  <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                  <div className="h-4 w-24 bg-[#EFEFEF] rounded-xs animate-pulse mt-1" />
+                  <div className="h-3 w-28 bg-[#F4F4F4] rounded-xs animate-pulse mt-1" />
+                </>
               ) : (
                 <>
                   <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
                     {Number(metricas.total_avaliadas || 0).toLocaleString("pt-BR")}
                   </span>
-                  <p className="text-[11px] text-[#B84A39] mt-0.5 tabular-nums">
-                    {Number(metricas.total_em_atraso || 0).toLocaleString("pt-BR")} em atraso
+                  <p className="text-xs font-mono font-semibold text-[#424242] mt-0.5 tabular-nums">
+                    <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                    {formatarQtd(metricas.saldo_avaliadas ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-[#B84A39] mt-1 tabular-nums">
+                    {Number(metricas.total_em_atraso || 0).toLocaleString("pt-BR")} em atraso • Saldo{" "}
+                    {formatarQtd(metricas.saldo_em_atraso ?? 0)}
                   </p>
                 </>
               )}
@@ -1679,12 +1703,13 @@ export default function ManutencaoOrdens({
           {/* KPI 2: Podem Postergar */}
           <button
             type="button"
+            aria-pressed={filtros.status === "PODE_POSTERGAR"}
             onClick={() =>
               atualizarFiltro({
                 status: filtros.status === "PODE_POSTERGAR" ? "todos" : "PODE_POSTERGAR",
               })
             }
-            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 ${
+            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
               filtros.status === "PODE_POSTERGAR"
                 ? "border-[#3B6E4C] ring-1 ring-[#3B6E4C]/30 bg-[#F9FCF9]"
                 : "border-[#EAEAEA] hover:border-[#3B6E4C]/50"
@@ -1698,14 +1723,23 @@ export default function ManutencaoOrdens({
             </div>
             <div className="mt-2.5">
               {isInitialLoading ? (
-                <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                <>
+                  <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                  <div className="h-4 w-24 bg-[#EFEFEF] rounded-xs animate-pulse mt-1" />
+                  <div className="h-3 w-28 bg-[#F4F4F4] rounded-xs animate-pulse mt-1" />
+                </>
               ) : (
                 <>
                   <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
                     {Number(metricas.total_pode_postergar || 0).toLocaleString("pt-BR")}
                   </span>
-                  <p className="text-[11px] text-[#757575] mt-0.5 tabular-nums">
-                    {Number(metricas.total_atrasadas_postergaveis || 0).toLocaleString("pt-BR")} em atraso c/ folga
+                  <p className="text-xs font-mono font-semibold text-[#245D31] mt-0.5 tabular-nums">
+                    <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                    {formatarQtd(metricas.saldo_pode_postergar ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-[#757575] mt-1 tabular-nums">
+                    {Number(metricas.total_atrasadas_postergaveis || 0).toLocaleString("pt-BR")} em atraso c/ folga • Saldo{" "}
+                    {formatarQtd(metricas.saldo_atrasadas_postergaveis ?? 0)}
                   </p>
                 </>
               )}
@@ -1715,12 +1749,13 @@ export default function ManutencaoOrdens({
           {/* KPI 3: Críticas */}
           <button
             type="button"
+            aria-pressed={filtros.status === "CRITICA"}
             onClick={() =>
               atualizarFiltro({
                 status: filtros.status === "CRITICA" ? "todos" : "CRITICA",
               })
             }
-            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 ${
+            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
               filtros.status === "CRITICA"
                 ? "border-[#B84A39] ring-1 ring-[#B84A39]/30 bg-[#FFF9F8]"
                 : "border-[#EAEAEA] hover:border-[#B84A39]/50"
@@ -1734,13 +1769,21 @@ export default function ManutencaoOrdens({
             </div>
             <div className="mt-2.5">
               {isInitialLoading ? (
-                <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                <>
+                  <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                  <div className="h-4 w-24 bg-[#EFEFEF] rounded-xs animate-pulse mt-1" />
+                  <div className="h-3 w-28 bg-[#F4F4F4] rounded-xs animate-pulse mt-1" />
+                </>
               ) : (
                 <>
                   <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
                     {Number(metricas.total_criticas || 0).toLocaleString("pt-BR")}
                   </span>
-                  <p className="text-[11px] text-[#757575] mt-0.5">antecipar / priorizar</p>
+                  <p className="text-xs font-mono font-semibold text-[#B84A39] mt-0.5 tabular-nums">
+                    <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                    {formatarQtd(metricas.saldo_criticas ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-[#757575] mt-1">antecipar / priorizar</p>
                 </>
               )}
             </div>
@@ -1749,12 +1792,13 @@ export default function ManutencaoOrdens({
           {/* KPI 4: Sem Demanda Ativa */}
           <button
             type="button"
+            aria-pressed={filtros.status === "SEM_DEMANDA"}
             onClick={() =>
               atualizarFiltro({
                 status: filtros.status === "SEM_DEMANDA" ? "todos" : "SEM_DEMANDA",
               })
             }
-            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 ${
+            className={`text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
               filtros.status === "SEM_DEMANDA"
                 ? "border-[#475569] ring-1 ring-[#475569]/30 bg-[#F8FAFC]"
                 : "border-[#EAEAEA] hover:border-[#94A3B8]"
@@ -1768,13 +1812,21 @@ export default function ManutencaoOrdens({
             </div>
             <div className="mt-2.5">
               {isInitialLoading ? (
-                <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                <>
+                  <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                  <div className="h-4 w-24 bg-[#EFEFEF] rounded-xs animate-pulse mt-1" />
+                  <div className="h-3 w-28 bg-[#F4F4F4] rounded-xs animate-pulse mt-1" />
+                </>
               ) : (
                 <>
                   <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
                     {Number(metricas.total_sem_demanda || 0).toLocaleString("pt-BR")}
                   </span>
-                  <p className="text-[11px] text-[#757575] mt-0.5">cobertas por estoque/sem consumo</p>
+                  <p className="text-xs font-mono font-semibold text-[#475569] mt-0.5 tabular-nums">
+                    <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                    {formatarQtd(metricas.saldo_sem_demanda ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-[#757575] mt-1">cobertas por estoque/sem consumo</p>
                 </>
               )}
             </div>
@@ -1783,12 +1835,13 @@ export default function ManutencaoOrdens({
           {/* KPI 5: Desdobramento Possível */}
           <button
             type="button"
+            aria-pressed={Boolean(filtros.apenas_desdobramento)}
             onClick={() =>
               atualizarFiltro({
                 apenas_desdobramento: !filtros.apenas_desdobramento,
               })
             }
-            className={`col-span-2 sm:col-span-1 text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 ${
+            className={`col-span-2 sm:col-span-1 text-left bg-white p-3.5 rounded-sm border shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col justify-between transition-all cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
               filtros.apenas_desdobramento
                 ? "border-[#8B5A2B] ring-1 ring-[#8B5A2B]/30 bg-[#FBF7F4]"
                 : "border-[#EAEAEA] hover:border-[#8B5A2B]/50"
@@ -1802,13 +1855,21 @@ export default function ManutencaoOrdens({
             </div>
             <div className="mt-2.5">
               {isInitialLoading ? (
-                <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                <>
+                  <div className="h-7 w-20 bg-[#EAEAEA] rounded-xs animate-pulse" />
+                  <div className="h-4 w-24 bg-[#EFEFEF] rounded-xs animate-pulse mt-1" />
+                  <div className="h-3 w-28 bg-[#F4F4F4] rounded-xs animate-pulse mt-1" />
+                </>
               ) : (
                 <>
                   <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
                     {Number(metricas.total_desdobramento || 0).toLocaleString("pt-BR")}
                   </span>
-                  <p className="text-[11px] text-[#757575] mt-0.5">OPs com fatias em datas futuras</p>
+                  <p className="text-xs font-mono font-semibold text-[#8B5A2B] mt-0.5 tabular-nums">
+                    <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                    {formatarQtd(metricas.saldo_desdobramento ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-[#757575] mt-1">OPs com fatias em datas futuras</p>
                 </>
               )}
             </div>
@@ -1897,9 +1958,10 @@ export default function ManutencaoOrdens({
                     onChange={(e) => atualizarFiltro({ tipo_data: e.target.value })}
                     className="select-custom h-full bg-transparent pl-2 pr-5 text-[11px] font-medium text-[#1A1A1A] cursor-pointer focus:outline-none"
                   >
-                    <option value="entrega_atual">Entrega da OP (Atual)</option>
+                    <option value="abertura_op">Abertura da OP</option>
+                    <option value="entrega_op">Entrega da OP</option>
+                    <option value="entrega_pedido">Entrega do Pedido</option>
                     <option value="data_sugerida">Data Sugerida</option>
-                    <option value="entrega_pedido_raiz">Entrega Pedido Raiz</option>
                   </select>
                   <Icon
                     name="expand_more"
@@ -1908,6 +1970,7 @@ export default function ManutencaoOrdens({
                 </div>
                 <input
                   id={dtIniId}
+                  name="data_inicio"
                   type="date"
                   aria-label="Data inicial"
                   value={filtros.data_inicio}
@@ -1919,6 +1982,7 @@ export default function ManutencaoOrdens({
                 </span>
                 <input
                   id={dtFimId}
+                  name="data_fim"
                   type="date"
                   aria-label="Data final"
                   value={filtros.data_fim}
@@ -1939,15 +2003,18 @@ export default function ManutencaoOrdens({
               <div className="relative flex items-center">
                 <select
                   id={filtro2030Id}
+                  name="filtro_2030"
                   value={filtros.filtro_2030}
                   onChange={(e) => atualizarFiltro({ filtro_2030: e.target.value })}
+                  title="Define como ordens em 2030 reagem ao filtro de período"
                   className={`select-custom touch-target h-8 rounded-sm border pl-2 pr-6 text-[11px] cursor-pointer focus:outline-none ${
                     filtros.filtro_2030 !== "todos"
                       ? "bg-[#FCFAF7] border-[#8B5A2B] font-semibold"
                       : "bg-white border-[#E0E0E0]"
                   }`}
                 >
-                  <option value="todos">Todas</option>
+                  <option value="todos">No período</option>
+                  <option value="incluir_fora_periodo">Sempre incluir</option>
                   <option value="excluir_2030">Ocultar 2030</option>
                   <option value="apenas_2030">Apenas 2030</option>
                 </select>
@@ -2032,12 +2099,23 @@ export default function ManutencaoOrdens({
             <div role="group" aria-label="Status da ordem" className="flex flex-wrap items-center gap-1.5">
               {CHIPS_STATUS.map((chip) => {
                 const ativo = filtros.status === chip.value;
+                const infoChip = {
+                  todos: [metricas.total_avaliadas, metricas.saldo_avaliadas],
+                  PODE_POSTERGAR: [metricas.total_pode_postergar, metricas.saldo_pode_postergar],
+                  CRITICA: [metricas.total_criticas, metricas.saldo_criticas],
+                  MANTER: [metricas.total_manter, metricas.saldo_manter],
+                  SEM_DEMANDA: [metricas.total_sem_demanda, metricas.saldo_sem_demanda],
+                  PRIORIDADE_2030: [metricas.total_prioridade_2030, metricas.saldo_prioridade_2030],
+                }[chip.value] || [0, 0];
+                const qtdChip = Number(infoChip[0] || 0);
+                const saldoChip = Number(infoChip[1] || 0);
                 return (
                   <button
                     key={chip.value}
                     type="button"
                     aria-pressed={ativo}
                     onClick={() => atualizarFiltro({ status: chip.value })}
+                    title={`${chip.label}: ${qtdChip.toLocaleString("pt-BR")} ordens • Saldo ${formatarQtd(saldoChip)}`}
                     className={`touch-target px-2.5 py-1 rounded-xs border text-[11px] font-medium transition-colors cursor-pointer ${
                       ativo
                         ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
@@ -2062,6 +2140,7 @@ export default function ManutencaoOrdens({
                 onClick={() =>
                   atualizarFiltro({ apenas_atrasadas: !filtros.apenas_atrasadas })
                 }
+                title={`Apenas Atrasadas: ${Number(metricas.total_em_atraso || 0).toLocaleString("pt-BR")} ordens • Saldo ${formatarQtd(metricas.saldo_em_atraso ?? 0)}`}
                 className={`touch-target px-2.5 py-1 rounded-xs border text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                   filtros.apenas_atrasadas
                     ? "bg-[#B84A39] text-white border-[#B84A39]"
@@ -2080,6 +2159,7 @@ export default function ManutencaoOrdens({
                 onClick={() =>
                   atualizarFiltro({ apenas_desdobramento: !filtros.apenas_desdobramento })
                 }
+                title={`Com Desdobramento: ${Number(metricas.total_desdobramento || 0).toLocaleString("pt-BR")} ordens • Saldo ${formatarQtd(metricas.saldo_desdobramento ?? 0)}`}
                 className={`touch-target px-2.5 py-1 rounded-xs border text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                   filtros.apenas_desdobramento
                     ? "bg-[#8B5A2B] text-white border-[#8B5A2B]"
@@ -2099,6 +2179,7 @@ export default function ManutencaoOrdens({
                 onClick={() =>
                   atualizarFiltro({ apenas_prazo_pendente: !filtros.apenas_prazo_pendente })
                 }
+                title={`Prazo Provisório: ${Number(metricas.total_prazo_pendente || 0).toLocaleString("pt-BR")} ordens • Saldo ${formatarQtd(metricas.saldo_prazo_pendente ?? 0)}`}
                 className={`touch-target px-2.5 py-1 rounded-xs border text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                   filtros.apenas_prazo_pendente
                     ? "bg-[#92400E] text-white border-[#92400E]"

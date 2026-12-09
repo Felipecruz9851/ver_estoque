@@ -60,7 +60,7 @@ const MANUT_FILTROS_INICIAIS = {
   filtro_2030: "todos",
   origem_ancora: "todos",
   busca: "",
-  tipo_data: "entrega_atual",
+  tipo_data: "entrega_op",
   data_inicio: "",
   data_fim: "",
   ordenar_por: "impacto",
@@ -291,6 +291,16 @@ export default function VerEstoque() {
     total_prioridade_2030: 0,
     total_desdobramento: 0,
     total_prazo_pendente: 0,
+    saldo_avaliadas: 0,
+    saldo_em_atraso: 0,
+    saldo_pode_postergar: 0,
+    saldo_atrasadas_postergaveis: 0,
+    saldo_criticas: 0,
+    saldo_manter: 0,
+    saldo_sem_demanda: 0,
+    saldo_prioridade_2030: 0,
+    saldo_desdobramento: 0,
+    saldo_prazo_pendente: 0,
   });
   const [manutDataReferencia, setManutDataReferencia] = useState("");
   const [manutLocaisDisponiveis, setManutLocaisDisponiveis] = useState([]);
