@@ -54,6 +54,8 @@ export default function ResumoFaltantes({
   setFiltroLocal: _setFiltroLocal,
   filtroFamilias = [],
   setFiltroFamilias: _setFiltroFamilias,
+  filtroLocaisComponente = [],
+  setFiltroLocaisComponente: _setFiltroLocaisComponente,
   filtroPedido = "",
   setFiltroPedido,
   filtroCodigo = "",
@@ -70,6 +72,7 @@ export default function ResumoFaltantes({
   setFiltro2030 = () => {},
   onAbrirModalFiltroLocal,
   onAbrirModalFiltroFamilia,
+  onAbrirModalFiltroLocalComponente = () => {},
   limparFiltros,
   temFiltrosAtivos = false,
 }) {
@@ -81,6 +84,11 @@ export default function ResumoFaltantes({
 
   const qtdLocais = Array.isArray(filtroLocal) ? filtroLocal.length : filtroLocal ? 1 : 0;
   const qtdFam = Array.isArray(filtroFamilias) ? filtroFamilias.length : filtroFamilias ? 1 : 0;
+  const qtdFabComp = Array.isArray(filtroLocaisComponente)
+    ? filtroLocaisComponente.length
+    : filtroLocaisComponente
+    ? 1
+    : 0;
   const totais = dados?.totais || {};
 
   // Inicializa com apenas o 1º grupo aberto quando dados ou visão carregam/mudam (derivado sem setState em useEffect)
@@ -555,7 +563,7 @@ export default function ResumoFaltantes({
             <p className="text-xs text-[#757575] font-light mt-0.5">
               {visao === "por_item_pedido"
                 ? "Separa pelos locais de produção e lista o que falta para cada item, pedido ou OP, espelhando os filtros ativos."
-                : "Respeita os filtros da tela de Disponibilidade (locais, famílias, datas, pedido, código). Produzidos por local do componente; comprados pela fábrica consumidora."}
+                : "Respeita os filtros da tela de Disponibilidade (locais, famílias, fábricas de componentes, datas, pedido, código). Produzidos por local do componente; comprados pela fábrica consumidora."}
             </p>
           </div>
         </div>
@@ -620,6 +628,16 @@ export default function ResumoFaltantes({
           >
             <Icon name="category" aria-hidden="true" className="w-4 h-4 shrink-0 text-[#8B5A2B]" />
             {qtdFam ? `${qtdFam} família(s) (itens 3)` : "Todas as famílias"}
+          </button>
+          <button
+            type="button"
+            onClick={onAbrirModalFiltroLocalComponente}
+            className={`touch-target h-8 px-3 text-xs rounded-sm border flex items-center gap-2 cursor-pointer ${
+              qtdFabComp ? "border-[#8B5A2B] bg-[#FCFAF7] font-medium" : "border-[#E0E0E0] hover:border-[#1A1A1A]"
+            }`}
+          >
+            <Icon name="precision_manufacturing" aria-hidden="true" className="w-4 h-4 shrink-0 text-[#8B5A2B]" />
+            {qtdFabComp ? `${qtdFabComp} fáb. comp. (P)` : "Todas fáb. comp."}
           </button>
           <input
             aria-label="Filtrar por número do pedido"

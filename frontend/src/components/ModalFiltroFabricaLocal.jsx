@@ -18,6 +18,11 @@ export default function ModalFiltroFabricaLocal({
   divisaoFabricas = null,
   locaisSelecionados = [],
   onAplicar = () => {},
+  titulo = "Fábricas e Locais de Produção",
+  subtitulo = "",
+  badge = "",
+  kicker = "Líder Design • Centros Industriais",
+  placeholderBusca = "Buscar diretamente locais de produção ou fábricas...",
 }) {
   const titleId = useId();
   const dialogRef = useRef(null);
@@ -95,6 +100,11 @@ export default function ModalFiltroFabricaLocal({
           divisaoFabricas={divisaoFabricas}
           locaisSelecionados={locaisSelecionados}
           onAplicar={onAplicar}
+          titulo={titulo}
+          subtitulo={subtitulo}
+          badge={badge}
+          kicker={kicker}
+          placeholderBusca={placeholderBusca}
         />
       )}
     </dialog>
@@ -108,6 +118,11 @@ function ModalFiltroFabricaConteudo({
   divisaoFabricas,
   locaisSelecionados,
   onAplicar,
+  titulo,
+  subtitulo,
+  badge,
+  kicker,
+  placeholderBusca,
 }) {
   // Estado rascunho de seleção inicializado na abertura
   const [tempSelecao, setTempSelecao] = useState(() => {
@@ -313,15 +328,25 @@ function ModalFiltroFabricaConteudo({
                 <div className="flex items-center gap-2 mb-1">
                   <span className="inline-block w-2 h-2 rounded-full bg-[#8B5A2B]"></span>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B5A2B]">
-                    Líder Design • Centros Industriais
+                    {kicker}
                   </span>
                 </div>
                 <h2
                   id={titleId}
                   className="text-lg sm:text-2xl font-semibold text-[#141414] tracking-tight flex items-center gap-2.5 flex-wrap"
                 >
-                  Fábricas e Locais de Produção
+                  <span>{titulo}</span>
+                  {badge && (
+                    <span className="text-[11px] font-mono font-semibold px-2 py-0.5 bg-[#F5ECE3] text-[#8B5A2B] rounded border border-[#8B5A2B]/20">
+                      {badge}
+                    </span>
+                  )}
                 </h2>
+                {subtitulo && (
+                  <p className="text-xs text-[#737373] mt-1">
+                    {subtitulo}
+                  </p>
+                )}
               </div>
 
               {/* Botão Fechar */}
@@ -346,8 +371,8 @@ function ModalFiltroFabricaConteudo({
                   type="text"
                   value={termoBusca}
                   onChange={(e) => setTermoBusca(e.target.value)}
-                  placeholder="Buscar diretamente locais de produção ou fábricas..."
-                  aria-label="Buscar locais de produção ou fábricas"
+                  placeholder={placeholderBusca}
+                  aria-label={placeholderBusca}
                   className="w-full pl-9 pr-8 py-1.5 text-xs bg-[#F8F8F8] border border-[#E5E5E5] rounded focus:bg-white focus:border-[#8B5A2B] focus:outline-none transition-colors placeholder:text-[#737373]"
                   autoFocus
                 />
@@ -841,7 +866,7 @@ function ModalFiltroFabricaConteudo({
                 <span className="text-[#D4D4D4] font-mono text-[11px] font-bold">
                   {totalSelecionados === 0 || totalSelecionados === totalDisponiveisGeral
                     ? "TODOS OS LOCAIS"
-                    : `${totalSelecionados} LOCAIS`}
+                    : `${totalSelecionados} ${totalSelecionados === 1 ? "LOCAL" : "LOCAIS"}`}
                 </span>
               </button>
             </div>

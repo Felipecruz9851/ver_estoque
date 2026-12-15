@@ -150,10 +150,11 @@ export default function VerEstoque() {
   const [divisaoFabricas, setDivisaoFabricas] = useState(null);
   const [modalFiltroLocalAberto, setModalFiltroLocalAberto] = useState(false);
   const [modalLocalMontado, setModalLocalMontado] = useState(false);
-  const [modalLocalAlvo, setModalLocalAlvo] = useState("principal"); // 'principal' | 'manutencao'
+  const [modalLocalAlvo, setModalLocalAlvo] = useState("principal"); // 'principal' | 'componente' | 'manutencao'
   const [modalFiltroFamiliaAberto, setModalFiltroFamiliaAberto] = useState(false);
   const [modalFamiliaMontado, setModalFamiliaMontado] = useState(false);
   const [familiasComponentes3, setFamiliasComponentes3] = useState([]);
+  const [locaisComponentesP, setLocaisComponentesP] = useState([]);
   const [totalRegistros, setTotalRegistros] = useState(0);
   const [dataCarga, setDataCarga] = useState("");
   const [dataOc, setDataOc] = useState("");
@@ -177,6 +178,7 @@ export default function VerEstoque() {
   const [filtroBaixa, setFiltroBaixa] = useState("todos"); // 'todos' | 'S' | 'N'
   const [filtroTipo, setFiltroTipo] = useState("todos"); // 'todos' | 'C' | 'P'
   const [filtroFamilias, setFiltroFamilias] = useState([]);
+  const [filtroLocaisComponente, setFiltroLocaisComponente] = useState([]);
   const [filtroDataInicio, setFiltroDataInicio] = useState("");
   const [filtroDataFim, setFiltroDataFim] = useState("");
   const [filtroTipoData, setFiltroTipoData] = useState("abertura_op"); // 'abertura_op' | 'entrega_pedido'
@@ -380,6 +382,7 @@ export default function VerEstoque() {
             baixa: filtroBaixa,
             tipo: filtroTipo,
             familias: filtroFamilias,
+            locais_componente: filtroLocaisComponente,
             todas_ops: filtroTodasOps,
             escopo_abatimento: filtroEscopoAbatimento,
             apenas_simulados: filtroApenasSimulados,
@@ -426,6 +429,7 @@ export default function VerEstoque() {
         if (res.locais_producao) setLocaisProducao(res.locais_producao);
         if (res.divisao_fabricas && isReset) setDivisaoFabricas(res.divisao_fabricas);
         if (Array.isArray(res.familias_componentes_3) && isReset) setFamiliasComponentes3(res.familias_componentes_3);
+        if (Array.isArray(res.locais_componentes_p) && isReset) setLocaisComponentesP(res.locais_componentes_p);
         if (res.data_carga) setDataCarga(res.data_carga);
         if (res.data_oc) setDataOc(res.data_oc);
         if (res.snapshot) setSnapshotNome(res.snapshot);
@@ -457,6 +461,7 @@ export default function VerEstoque() {
       filtroBaixa,
       filtroTipo,
       filtroFamilias,
+      filtroLocaisComponente,
       filtroTodasOps,
       filtroEscopoAbatimento,
       filtroApenasSimulados,
@@ -482,6 +487,7 @@ export default function VerEstoque() {
     filtroBaixa,
     filtroTipo,
     filtroFamilias,
+    filtroLocaisComponente,
     filtroTodasOps,
     filtroEscopoAbatimento,
     filtroApenasSimulados,
@@ -663,6 +669,7 @@ export default function VerEstoque() {
           baixa: filtroBaixa,
           tipo: filtroTipo,
           familias: filtroFamilias,
+          locais_componente: filtroLocaisComponente,
           todas_ops: filtroTodasOps,
           escopo_abatimento: filtroEscopoAbatimento,
           apenas_simulados: filtroApenasSimulados,
@@ -712,6 +719,7 @@ export default function VerEstoque() {
         baixa: bFiltro,
         tipo: tFiltro,
         familias: filtroFamilias,
+        locais_componente: filtroLocaisComponente,
         ordem_op: it.ordem_op || "",
         todas_ops: Boolean(filtroTodasOps),
         escopo_abatimento: filtroEscopoAbatimento,
@@ -788,6 +796,7 @@ export default function VerEstoque() {
         baixa: bFiltro,
         tipo: tFiltro,
         familias: filtroFamilias,
+        locais_componente: filtroLocaisComponente,
         escopo_abatimento: filtroEscopoAbatimento,
         filtros_escopo:
           filtroEscopoAbatimento === "filtrado" ? montarFiltrosEscopoAtual() : null,
@@ -841,6 +850,7 @@ export default function VerEstoque() {
     baixa: filtroBaixa,
     tipo: filtroTipo,
     familias: filtroFamilias,
+    locais_componente: filtroLocaisComponente,
     todas_ops: filtroTodasOps,
     escopo_abatimento: filtroEscopoAbatimento,
     visao: visaoFaltantes,
@@ -897,6 +907,7 @@ export default function VerEstoque() {
     filtroBaixa,
     filtroTipo,
     filtroFamilias,
+    filtroLocaisComponente,
     filtroTodasOps,
     filtroEscopoAbatimento,
     visaoFaltantes,
@@ -1054,6 +1065,7 @@ export default function VerEstoque() {
   const limparFiltros = () => {
     setFiltroLocal([]);
     setFiltroFamilias([]);
+    setFiltroLocaisComponente([]);
     setFiltroPedido("");
     setFiltroCodigo("");
     setFiltroStatus("todos");
@@ -1070,6 +1082,7 @@ export default function VerEstoque() {
   const temFiltrosAtivos =
     Boolean(Array.isArray(filtroLocal) ? filtroLocal.length > 0 : filtroLocal) ||
     Boolean(Array.isArray(filtroFamilias) ? filtroFamilias.length > 0 : filtroFamilias) ||
+    Boolean(Array.isArray(filtroLocaisComponente) ? filtroLocaisComponente.length > 0 : filtroLocaisComponente) ||
     Boolean(filtroPedido) ||
     Boolean(filtroCodigo) ||
     filtroStatus !== "todos" ||
@@ -1086,6 +1099,22 @@ export default function VerEstoque() {
     setModalLocalAlvo("principal");
     setModalLocalMontado(true);
     setModalFiltroLocalAberto(true);
+  };
+
+  const handleAbrirModalFiltroLocalComponente = async () => {
+    setModalLocalAlvo("componente");
+    setModalLocalMontado(true);
+    setModalFiltroLocalAberto(true);
+    if (!locaisComponentesP || locaisComponentesP.length === 0) {
+      try {
+        const res = await apiCall("obter_locais_componentes_p", {});
+        if (res && Array.isArray(res.locais)) {
+          setLocaisComponentesP(res.locais);
+        }
+      } catch (err) {
+        console.warn("Erro ao buscar locais de componentes produzidos:", err);
+      }
+    }
   };
 
   const handleAbrirModalFiltroLocalManut = () => {
@@ -1408,6 +1437,9 @@ export default function VerEstoque() {
             setFiltroFamilias={setFiltroFamilias}
             familiasDisponiveis={familiasComponentes3}
             onAbrirModalFiltroFamilia={handleAbrirModalFiltroFamilia}
+            filtroLocaisComponente={filtroLocaisComponente}
+            setFiltroLocaisComponente={setFiltroLocaisComponente}
+            onAbrirModalFiltroLocalComponente={handleAbrirModalFiltroLocalComponente}
             onAbrirFaltantes={() => setTelaAtiva("faltantes")}
           />
         )}
@@ -1436,6 +1468,8 @@ export default function VerEstoque() {
               setFiltroLocal={setFiltroLocal}
               filtroFamilias={filtroFamilias}
               setFiltroFamilias={setFiltroFamilias}
+              filtroLocaisComponente={filtroLocaisComponente}
+              setFiltroLocaisComponente={setFiltroLocaisComponente}
               filtroPedido={filtroPedido}
               setFiltroPedido={setFiltroPedido}
               filtroCodigo={filtroCodigo}
@@ -1452,6 +1486,7 @@ export default function VerEstoque() {
               setFiltro2030={setFiltro2030}
               onAbrirModalFiltroLocal={handleAbrirModalFiltroLocal}
               onAbrirModalFiltroFamilia={handleAbrirModalFiltroFamilia}
+              onAbrirModalFiltroLocalComponente={handleAbrirModalFiltroLocalComponente}
               limparFiltros={limparFiltros}
               temFiltrosAtivos={temFiltrosAtivos}
             />
@@ -1618,7 +1653,11 @@ export default function VerEstoque() {
             aberto={modalFiltroLocalAberto}
             onFechar={() => setModalFiltroLocalAberto(false)}
             locaisDisponiveis={
-              modalLocalAlvo === "manutencao" ? manutLocaisDisponiveis : locaisProducao
+              modalLocalAlvo === "manutencao"
+                ? manutLocaisDisponiveis
+                : modalLocalAlvo === "componente"
+                ? locaisComponentesP
+                : locaisProducao
             }
             divisaoFabricas={
               modalLocalAlvo === "manutencao"
@@ -1630,7 +1669,30 @@ export default function VerEstoque() {
                 ? manutFiltros.local_producao === null
                   ? manutLocaisPadrao
                   : manutFiltros.local_producao || []
+                : modalLocalAlvo === "componente"
+                ? filtroLocaisComponente
                 : filtroLocal
+            }
+            titulo={
+              modalLocalAlvo === "componente"
+                ? "Filtrar por Fábrica do Componente"
+                : "Fábricas e Locais de Produção"
+            }
+            badge={modalLocalAlvo === "componente" ? "Produzidos (P)" : ""}
+            subtitulo={
+              modalLocalAlvo === "componente"
+                ? "Recalcula e avalia a disponibilidade exclusivamente para os componentes produzidos (Tipo P) das fábricas/locais selecionados."
+                : ""
+            }
+            kicker={
+              modalLocalAlvo === "componente"
+                ? "Líder Design • Componentes Produzidos (Tipo P)"
+                : "Líder Design • Centros Industriais"
+            }
+            placeholderBusca={
+              modalLocalAlvo === "componente"
+                ? "Buscar fábrica ou local do componente (ex: CADEIRAS, METALURGIA, VIDRACARIA)..."
+                : "Buscar diretamente locais de produção ou fábricas..."
             }
             onAplicar={(novosLocais) => {
               if (modalLocalAlvo === "manutencao") {
@@ -1639,6 +1701,8 @@ export default function VerEstoque() {
                   local_producao: novosLocais,
                   todos_locais: Array.isArray(novosLocais) && novosLocais.length === 0,
                 }));
+              } else if (modalLocalAlvo === "componente") {
+                setFiltroLocaisComponente(novosLocais);
               } else {
                 setFiltroLocal(novosLocais);
               }

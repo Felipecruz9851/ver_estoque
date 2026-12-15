@@ -1,7 +1,7 @@
 ---
 modulo: "Calculo_Fila_Atendimento_Estoque"
 tipo: "dominio"
-data_atualizacao: 2026-12-09
+data_atualizacao: 2026-12-15
 tags: [regras-negocio, calculo, parametros, estoque, fifo, atendimento, multinivel, mrp]
 ---
 
@@ -41,6 +41,10 @@ tags: [regras-negocio, calculo, parametros, estoque, fifo, atendimento, multiniv
     - **Desacoplamento do Estoque Físico:** Sua disponibilidade **não é verificada no estoque físico** (`estoque.parquet`), não consumindo nem abatendo saldo da fila.
     - **Disponibilidade via Intranet PCP (`tecidos_customizados3.php`):** O tecido na linha referente a `(pedido, ordem, item, tecido)` deve retornar obrigatoriamente `TECIDO CHEGOU` na coluna `Situação`. Apenas tecidos com `TECIDO CHEGOU` são considerados disponíveis (`Disponivel = True, Falta = 0.0`). Caso contrário (ou se ausente), são considerados indisponíveis (`Disponivel = False, Falta = consumo_efetivo`).
   - **Tratamento Prévio de Fantasmas em Simulações:** Na simulação de pedidos, executa-se primeiramente `tratar_estrutura_fantasmas` (expurgando tipo 'T', promovendo os filhos e multiplicando as quantidades) antes de submeter a estrutura ao motor de atendimento.
+  - **Filtros de Escopo de Componentes (`familias` e `locais_componente`):**
+    - `familias` restringe a avaliação de disponibilidade aos componentes iniciados em `3` das famílias selecionadas; `locais_componente` restringe aos componentes produzidos (`Tipo == 'P'`) cuja fábrica/local resolvido pertença à lista filtrada (ex.: `CADEIRAS`).
+    - Quando ambos os filtros estão ativos simultaneamente, aplica-se união (`OR`), avaliando itens `3` das famílias marcadas **ou** componentes `Tipo == 'P'` das fábricas marcadas.
+    - No loop multinível padrão, peças produzidas (`Tipo == 'P'`) que não pertencem ao filtro têm seu estoque abatido normalmente e propagam `fator_filho > 0` para `proximos_pais`, garantindo alcance de subcomponentes filtrados em níveis `>= 2`.
   - **Status do Item Final:** Um item final só tem `status = "Disponível"` se 100% dos seus componentes ativos na estrutura estiverem disponíveis na fila.
 - **Saída Esperada:**
   - `saldo_disponivel`: Float (saldo remanescente na fila antes do abatimento deste consumo).

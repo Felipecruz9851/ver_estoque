@@ -31,6 +31,7 @@ Componente modal nativo em `<dialog>` (`showModal()`/`close()` com `closedby="an
 - **Omissão de Não Disponíveis:** Exibe estritamente locais que possuam OPs/registros na carga ativa da tabela principal (`locais_producao`). Fábricas com 0 locais disponíveis são omitidas da grade.
 - **Locais Não Mapeados:** Itens presentes na tabela principal que não constem no JSON são alocados automaticamente na fábrica `"OUTROS"`.
 - **Modo Rascunho (*Draft*):** A seleção é mantida em memória local enquanto o usuário navega, sendo aplicada à tabela e aos KPIs apenas ao clicar no botão "Aplicar Seleção".
+- **Reutilização por Alvo (`Disponibilidade` vs `Fábrica (P)` vs `Manutenção`):** Aceita props opcionais retrocompatíveis (`titulo`, `subtitulo`, `badge`, `kicker`, `placeholderBusca`), permitindo reutilizar exatamente o mesmo diálogo hierárquico tanto para filtrar o local de produção do item final (`principal`) quanto para filtrar as fábricas/locais dos componentes produzidos (`componente`, `Tipo == 'P'`) ou a fila de Manutenção de Ordens (`manutencao`).
 
 ## Conexões do Grafo
 - `[[VerEstoque_Componente]]`

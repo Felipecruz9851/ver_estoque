@@ -130,6 +130,8 @@ def carregar_divisao_fabricas() -> Dict[str, Any]:
 
 # Cache das famílias dos componentes iniciados em '3'
 _cache_familias_3: Optional[List[Dict[str, Any]]] = None
+# Cache dos locais de produção dos componentes produzidos (Tipo == 'P')
+_cache_locais_componentes_p: Optional[List[str]] = None
 
 
 def obter_familias_componentes_3(session_id: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -177,6 +179,38 @@ def obter_familias_componentes_3(session_id: Optional[str] = None) -> List[Dict[
     familias_list.sort(key=lambda x: x["familia"])
     _cache_familias_3 = familias_list
     return familias_list
+
+
+def obter_locais_componentes_p(session_id: Optional[str] = None) -> List[str]:
+    """
+    Retorna a lista ordenada de todos os locais de produção (fábricas) associados
+    a componentes produzidos (`Tipo == 'P'`) no DataFrame consolidado.
+    """
+    global _cache_locais_componentes_p
+    if _cache_locais_componentes_p is not None:
+        return _cache_locais_componentes_p
+
+    df = obter_cons_efetivo(recarregar=False, session_id=session_id)
+    if df.empty or "Tipo" not in df.columns or "Item" not in df.columns:
+        return []
+
+    mask_p = df["Tipo"].fillna("").astype(str).str.strip().str.upper() == "P"
+    df_p = df[mask_p]
+    if df_p.empty:
+        return []
+
+    cols_p = ["Item", "Local Prod."] if "Local Prod." in df_p.columns else ["Item"]
+    pares = df_p[cols_p].drop_duplicates().to_dict("records")
+    locais_set: Set[str] = set()
+    for rec in pares:
+        lp_res = _resolver_local_prod_componente(rec.get("Item"), rec.get("Local Prod."))
+        lp_norm = str(lp_res or "").strip().upper()
+        if lp_norm:
+            locais_set.add(lp_norm)
+
+    locais_list = sorted(locais_set)
+    _cache_locais_componentes_p = locais_list
+    return locais_list
 
 
 # ==============================================================================
@@ -895,7 +929,7 @@ def gerar_dataframe_cons(
         print(f"Salvando DataFrame completo sem filtros em {dest_excel}...")
         df_consumo.to_excel(dest_excel, index=False)
 
-    global _cache_cons, _cache_raw_dfs, _cache_timestamp, _cache_data_calculo, _cache_snapshot_nome, _cache_data_snapshot, _cache_data_oc, _enriquecimento, _cache_familias_3
+    global _cache_cons, _cache_raw_dfs, _cache_timestamp, _cache_data_calculo, _cache_snapshot_nome, _cache_data_snapshot, _cache_data_oc, _enriquecimento, _cache_familias_3, _cache_locais_componentes_p
     forcar_oc_efetivo = bool(forcar_oc or baixou_snapshot)
     if not forcar_oc_efetivo:
         try:
@@ -912,6 +946,7 @@ def gerar_dataframe_cons(
         "estoque": dfs.get("estoque"),
     }
     _cache_familias_3 = None
+    _cache_locais_componentes_p = None
     _cache_timestamp = time.time()
     _cache_data_calculo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
     _cache_snapshot_nome = caminho.name
@@ -1837,6 +1872,7 @@ def _calcular_mrp_base_todas_ops(
     df: pd.DataFrame,
     fam_set: Set[str],
     filtros_escopo: Optional[Dict[str, Any]] = None,
+    locais_comp_set: Optional[Set[str]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
     """
     Calcula a base MRP (Camada 1, antes de Baixa/Tipo) em 1 nível por OP (`Ordem Cons`),
@@ -2006,14 +2042,36 @@ def _calcular_mrp_base_todas_ops(
             df_comp["Item"].isin(itens_cst)
             | (df_comp["Familia"].fillna("").astype(str).str.strip().str.upper() == "CST")
         )
-        if fam_set:
-            fam_efetiva = np.where(
-                df_comp["eh_cst"],
-                "CST",
-                df_comp["Familia"].fillna("").astype(str).str.strip().str.upper(),
-            )
-            mask_fam = df_comp["Item"].str.startswith("3") & pd.Series(fam_efetiva, index=df_comp.index).isin(fam_set)
-            df_comp = df_comp[mask_fam].copy()
+        if fam_set or locais_comp_set:
+            mask_comp = pd.Series(False, index=df_comp.index)
+            if fam_set:
+                fam_efetiva = np.where(
+                    df_comp["eh_cst"],
+                    "CST",
+                    df_comp["Familia"].fillna("").astype(str).str.strip().str.upper(),
+                )
+                mask_comp |= (
+                    df_comp["Item"].str.startswith("3")
+                    & pd.Series(fam_efetiva, index=df_comp.index).isin(fam_set)
+                )
+            if locais_comp_set:
+                mask_p = df_comp["Tipo"].fillna("").astype(str).str.strip().str.upper() == "P"
+                if mask_p.any():
+                    lp_raw = (
+                        df_comp.loc[mask_p, "Local Prod."].fillna("").astype(str).str.strip()
+                        if "Local Prod." in df_comp.columns
+                        else pd.Series("", index=df_comp.index[mask_p])
+                    )
+                    lp_upper = lp_raw.str.upper()
+                    inval_mask = lp_raw.isin(["", "0", ".", "None", "nan", "NONE", "NAN"])
+                    if inval_mask.any():
+                        idx_inv = lp_raw.index[inval_mask]
+                        lp_upper.loc[idx_inv] = [
+                            _resolver_local_prod_componente(it, raw).upper()
+                            for it, raw in zip(df_comp.loc[idx_inv, "Item"], lp_raw.loc[idx_inv])
+                        ]
+                    mask_comp.loc[mask_p] |= lp_upper.isin(locais_comp_set)
+            df_comp = df_comp[mask_comp].copy()
 
     if df_comp.empty:
         comp_agg = pd.DataFrame()
@@ -2114,12 +2172,14 @@ def _calcular_fila_todas_ops(
     t_norm: str,
     fam_set: Set[str],
     filtros_escopo: Optional[Dict[str, Any]] = None,
+    locais_comp_set: Optional[Set[str]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
     """Wrapper retrocompatível que executa Camada 1 + Camada 2 para `todas_ops=True`."""
     filas, comp_agg, locais_producao = _calcular_mrp_base_todas_ops(
         df=df,
         fam_set=fam_set,
         filtros_escopo=filtros_escopo,
+        locais_comp_set=locais_comp_set,
     )
     return _aplicar_camada2_fila(filas, comp_agg, locais_producao, b_norm, t_norm)
 
@@ -2128,6 +2188,7 @@ def _obter_fila_calculada(
     baixa_filtro: str = "TODOS",
     tipo_filtro: str = "TODOS",
     familias_filtro: Optional[Any] = None,
+    locais_componente_filtro: Optional[Any] = None,
     recarregar: bool = False,
     forcar_oc: bool = False,
     todas_ops: bool = False,
@@ -2179,6 +2240,26 @@ def _obter_fila_calculada(
     if fam_set and todas_fam_3 and fam_set >= todas_fam_3:
         fam_set = set()
 
+    locais_comp_set: Set[str] = set()
+    if locais_componente_filtro:
+        if isinstance(locais_componente_filtro, (list, tuple, set)):
+            locais_comp_set = {
+                str(x).strip().upper() for x in locais_componente_filtro if str(x).strip()
+            }
+        elif isinstance(locais_componente_filtro, str):
+            locais_comp_set = {
+                str(x).strip().upper()
+                for x in locais_componente_filtro.split(",")
+                if str(x).strip()
+            }
+        if "TODOS" in locais_comp_set:
+            locais_comp_set = set()
+
+    if locais_comp_set:
+        todos_locais_p = set(obter_locais_componentes_p(session_id=session_id))
+        if len(todos_locais_p) > 1 and locais_comp_set >= todos_locais_p:
+            locais_comp_set = set()
+
     escopo_norm = _normalizar_escopo_abatimento(escopo_abatimento)
     filtros_efetivos = (
         _extrair_filtros_escopo_abatimento(filtros_escopo)
@@ -2189,6 +2270,7 @@ def _obter_fila_calculada(
     chave_escopo = _chave_filtros_escopo(filtros_efetivos)
 
     fam_tuple = tuple(sorted(fam_set)) if fam_set else ()
+    locais_comp_tuple = tuple(sorted(locais_comp_set)) if locais_comp_set else ()
 
     lock_filas, cache_filas_map, sim_ver = _selecionar_cache(sess, "filas")
     lock_base, cache_base_map, _ = _selecionar_cache(sess, "mrp_base")
@@ -2199,6 +2281,7 @@ def _obter_fila_calculada(
         b_norm,
         t_norm,
         fam_tuple,
+        locais_comp_tuple,
         todas_ops_flag,
         escopo_chave,
         chave_escopo,
@@ -2207,6 +2290,7 @@ def _obter_fila_calculada(
         _cache_timestamp,
         sim_ver,
         fam_tuple,
+        locais_comp_tuple,
         todas_ops_flag,
         escopo_chave,
         chave_escopo,
@@ -2230,12 +2314,14 @@ def _obter_fila_calculada(
                 df=df,
                 fam_set=fam_set,
                 filtros_escopo=filtros_efetivos or None,
+                locais_comp_set=locais_comp_set,
             )
         else:
             filas_base, comp_agg_base, locais_producao = _calcular_mrp_base_padrao(
                 df=df,
                 fam_set=fam_set,
                 filtros_escopo=filtros_efetivos or None,
+                locais_comp_set=locais_comp_set,
             )
 
         with lock_base:
@@ -2258,6 +2344,7 @@ def _calcular_mrp_base_padrao(
     df: pd.DataFrame,
     fam_set: Set[str],
     filtros_escopo: Optional[Dict[str, Any]] = None,
+    locais_comp_set: Optional[Set[str]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
     """
     Calcula a base MRP multinível Top-Down (Camada 1, antes dos filtros Baixa/Tipo)
@@ -2346,6 +2433,8 @@ def _calcular_mrp_base_padrao(
 
     itens_cst = _enriquecimento.get("itens_cst", set())
     pedidos_fila = filas["raiz_Pedido_Str"].to_numpy()
+    tem_filtro_comp = bool(fam_set or locais_comp_set)
+    local_comp_cache: Dict[Tuple[str, str], str] = {}
 
     for ord_idx in range(len(filas)):
         rows_ord = por_ordem.get(ord_idx)
@@ -2400,17 +2489,36 @@ def _calcular_mrp_base_padrao(
                     eh_item_3 = item_cod.startswith("3")
                     eh_cst = item_cod in itens_cst or fam_str == "CST"
                     tipo_val = comp[5]
+                    tipo_upper = str(tipo_val or "").strip().upper()
 
-                    if fam_set:
-                        if eh_item_3:
+                    if tem_filtro_comp:
+                        incluir_comp = False
+                        if fam_set and eh_item_3:
                             fam_comp = "CST" if eh_cst else fam_str
-                            if fam_comp not in fam_set:
-                                continue
-                        else:
-                            # Itens que NÃO começam com 3 (ex: peças produzidas tipo P iniciadas em 2, 4, etc.):
-                            # Desconsiderados na avaliação de consumo e falta do produto final.
-                            # Mas se for tipo P e faltar saldo, propaga a necessidade para seus filhos (que podem conter itens 3).
-                            if tipo_val == "P":
+                            if fam_comp in fam_set:
+                                incluir_comp = True
+                        if not incluir_comp and locais_comp_set and tipo_upper == "P":
+                            lp_raw = comp[8]
+                            lp_str = (
+                                ""
+                                if lp_raw is None or (not isinstance(lp_raw, str) and pd.isna(lp_raw))
+                                else str(lp_raw).strip()
+                            )
+                            cache_lp_key = (item_cod, lp_str)
+                            local_comp = local_comp_cache.get(cache_lp_key)
+                            if local_comp is None:
+                                if lp_str and lp_str not in ("0", ".", "None", "nan", "NONE", "NAN"):
+                                    local_comp = lp_str.upper()
+                                else:
+                                    local_comp = _resolver_local_prod_componente(item_cod, lp_str).upper()
+                                local_comp_cache[cache_lp_key] = local_comp
+                            if local_comp in locais_comp_set:
+                                incluir_comp = True
+
+                        if not incluir_comp:
+                            # Mantém abatimento de estoque e propagação multinível para peças produzidas tipo P
+                            # fora do filtro, garantindo alcance de subcomponentes filtrados em níveis >= 2.
+                            if tipo_upper == "P":
                                 saldo_est = estoque_atual.get(item_cod, 0.0)
                                 if (saldo_est + 1e-6) >= consumo_efetivo:
                                     estoque_atual[item_cod] = round(saldo_est - consumo_efetivo, 2)
@@ -2486,7 +2594,7 @@ def _calcular_mrp_base_padrao(
                     col_eh_cst.append(eh_cst)
 
                     # Se for item produzido e teve falta, explode os filhos no próximo nível
-                    if tipo_val == "P" and fator_filho > 0:
+                    if tipo_upper == "P" and fator_filho > 0:
                         proximos_pais.append((item_cod, fator_filho))
 
             pais_a_avaliar = proximos_pais
@@ -2703,6 +2811,7 @@ def analisar_itens_finais(
     baixa_filtro = str(filtros.get("baixa", "todos") or "todos").strip().upper()
     tipo_filtro = str(filtros.get("tipo", "todos") or "todos").strip().upper()
     familias_filtro = filtros.get("familias")
+    locais_comp_filtro = filtros.get("locais_componente")
     todas_ops = bool(filtros.get("todas_ops", False))
     apenas_simulados = bool(filtros.get("apenas_simulados", False))
     col_filtros = filtros.get("col_filtros") or {}
@@ -2716,6 +2825,7 @@ def analisar_itens_finais(
         baixa_filtro=baixa_filtro,
         tipo_filtro=tipo_filtro,
         familias_filtro=familias_filtro,
+        locais_componente_filtro=locais_comp_filtro,
         recarregar=recarregar,
         forcar_oc=forcar_oc,
         todas_ops=todas_ops,
@@ -2753,6 +2863,7 @@ def analisar_itens_finais(
         if page == 0:
             resp_vazia["divisao_fabricas"] = carregar_divisao_fabricas()
             resp_vazia["familias_componentes_3"] = obter_familias_componentes_3(session_id=session_id)
+            resp_vazia["locais_componentes_p"] = obter_locais_componentes_p(session_id=session_id)
         return resp_vazia
 
     sess = obter_sessao(session_id)
@@ -2772,6 +2883,13 @@ def analisar_itens_finais(
     else:
         fam_norm_key = []
 
+    if isinstance(locais_comp_filtro, (list, tuple, set)):
+        loc_comp_norm_key = sorted({str(x).strip().upper() for x in locais_comp_filtro if str(x).strip()})
+    elif isinstance(locais_comp_filtro, str):
+        loc_comp_norm_key = sorted({x.strip().upper() for x in locais_comp_filtro.split(",") if x.strip()})
+    else:
+        loc_comp_norm_key = []
+
     col_norm_key = (
         {
             str(k): str(v).strip()
@@ -2790,6 +2908,7 @@ def analisar_itens_finais(
             "baixa": baixa_filtro,
             "tipo": tipo_filtro,
             "familias": fam_norm_key,
+            "locais_componente": loc_comp_norm_key,
             "todas_ops": todas_ops,
             "apenas_simulados": apenas_simulados,
             "col_filtros": col_norm_key,
@@ -2958,6 +3077,7 @@ def analisar_itens_finais(
     if page == 0:
         resposta["divisao_fabricas"] = carregar_divisao_fabricas()
         resposta["familias_componentes_3"] = obter_familias_componentes_3(session_id=session_id)
+        resposta["locais_componentes_p"] = obter_locais_componentes_p(session_id=session_id)
     return resposta
 
 
@@ -3336,6 +3456,7 @@ def obter_detalhes_item_final(
     baixa: Optional[str] = None,
     tipo: Optional[str] = None,
     familias: Optional[Any] = None,
+    locais_componente: Optional[Any] = None,
     ordem_op: Optional[str] = None,
     todas_ops: bool = False,
     session_id: Optional[str] = None,
@@ -3358,6 +3479,7 @@ def obter_detalhes_item_final(
         baixa_filtro=b_norm,
         tipo_filtro=t_norm,
         familias_filtro=familias,
+        locais_componente_filtro=locais_componente,
         todas_ops=todas_ops_flag,
         session_id=session_id,
         escopo_abatimento=escopo_norm,
@@ -3481,6 +3603,7 @@ def obter_resumo_pedido(
     baixa: Optional[str] = None,
     tipo: Optional[str] = None,
     familias: Optional[Any] = None,
+    locais_componente: Optional[Any] = None,
     session_id: Optional[str] = None,
     escopo_abatimento: str = "global",
     filtros_escopo: Optional[Dict[str, Any]] = None,
@@ -3514,6 +3637,7 @@ def obter_resumo_pedido(
         baixa_filtro=b_norm,
         tipo_filtro=t_norm,
         familias_filtro=familias,
+        locais_componente_filtro=locais_componente,
         session_id=session_id,
         escopo_abatimento=escopo_norm,
         filtros_escopo=filtros_escopo if escopo_norm == "filtrado" else None,
@@ -4750,6 +4874,7 @@ def obter_resumo_faltantes(
         baixa_filtro=baixa,
         tipo_filtro=tipo,
         familias_filtro=filtros.get("familias"),
+        locais_componente_filtro=filtros.get("locais_componente"),
         todas_ops=todas_ops,
         session_id=session_id,
         escopo_abatimento=escopo_abatimento,

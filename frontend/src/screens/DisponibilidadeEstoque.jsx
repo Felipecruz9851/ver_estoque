@@ -132,11 +132,15 @@ export default function DisponibilidadeEstoque({
   setFiltroFamilias = () => {},
   familiasDisponiveis: _familiasDisponiveis = [],
   onAbrirModalFiltroFamilia = () => {},
+  filtroLocaisComponente = [],
+  setFiltroLocaisComponente = () => {},
+  onAbrirModalFiltroLocalComponente = () => {},
   onAbrirFaltantes = () => {},
 }) {
   const baseId = useId();
   const localLabelId = `${baseId}-local-lbl`;
   const familiaLabelId = `${baseId}-familia-lbl`;
+  const fabricaCompLabelId = `${baseId}-fab-comp-lbl`;
   const periodoLabelId = `${baseId}-periodo-lbl`;
   const tipoDataId = `${baseId}-tipo-data`;
   const dataInicioId = `${baseId}-dt-ini`;
@@ -157,6 +161,14 @@ export default function DisponibilidadeEstoque({
     : filtroFamilias && String(filtroFamilias).trim()
     ? 1
     : 0;
+  const locaisCompLista = Array.isArray(filtroLocaisComponente)
+    ? filtroLocaisComponente.map((x) => String(x || "").trim()).filter(Boolean)
+    : filtroLocaisComponente &&
+      String(filtroLocaisComponente).trim() &&
+      String(filtroLocaisComponente).toUpperCase() !== "TODOS"
+    ? [String(filtroLocaisComponente).trim()]
+    : [];
+  const qtdLocaisCompFiltrados = locaisCompLista.length;
   const isInitialLoading = loading && itens.length === 0;
 
   /**
@@ -610,6 +622,64 @@ export default function DisponibilidadeEstoque({
               </div>
             </div>
 
+            {/* Fábrica do Componente (Produzidos P) */}
+            <div className="flex flex-col min-w-0">
+              <span
+                id={fabricaCompLabelId}
+                className="text-[10px] uppercase tracking-wider text-[#757575] font-medium mb-0.5 leading-none"
+              >
+                Fábrica (P)
+              </span>
+              <div
+                className={`h-8 min-w-[86px] max-w-[122px] rounded-sm flex items-stretch transition-all border overflow-hidden ${
+                  qtdLocaisCompFiltrados > 0
+                    ? "bg-[#FCFAF7] border-[#8B5A2B] shadow-sm"
+                    : "bg-white border-[#E0E0E0] hover:border-[#1A1A1A]"
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-labelledby={fabricaCompLabelId}
+                  onClick={onAbrirModalFiltroLocalComponente}
+                  className="touch-target flex-1 min-w-0 px-2 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8B5A2B]"
+                  title={
+                    qtdLocaisCompFiltrados > 0
+                      ? `Componentes produzidos (Tipo P) filtrados: ${locaisCompLista.join(", ")}`
+                      : "Filtrar e recalcular o consumo pelas fábricas dos componentes produzidos (Tipo P)"
+                  }
+                >
+                  <span className="flex items-center gap-1 min-w-0">
+                    <Icon
+                      name="precision_manufacturing"
+                      aria-hidden="true"
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        qtdLocaisCompFiltrados > 0 ? "text-[#8B5A2B]" : "text-[#757575]"
+                      }`}
+                    />
+                    <span
+                      className={`truncate ${
+                        qtdLocaisCompFiltrados > 0 ? "font-semibold font-mono text-[#1A1A1A]" : "text-[#424242]"
+                      }`}
+                    >
+                      {qtdLocaisCompFiltrados > 0 ? `${qtdLocaisCompFiltrados} fáb.` : "Todas"}
+                    </span>
+                  </span>
+                  <Icon name="tune" aria-hidden="true" className="w-3.5 h-3.5 text-[#9E9E9E] shrink-0" />
+                </button>
+                {qtdLocaisCompFiltrados > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFiltroLocaisComponente([])}
+                    aria-label="Limpar filtro de fábrica do componente"
+                    title="Limpar filtro de fábrica do componente"
+                    className="touch-target px-1.5 flex items-center justify-center text-[#B84A39] hover:bg-[#FFEBEE] border-l border-[#8B5A2B]/25 text-[11px] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8B5A2B]"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Período Unificado (Referência + De / Até) */}
             <div className="flex flex-col min-w-0 max-w-full">
               <span
@@ -825,6 +895,7 @@ export default function DisponibilidadeEstoque({
 
           {/* Banda Condicional: Pedidos Simulados Ativos + Chips de Filtros */}
           {(pedidosSimuladosAtivos.length > 0 ||
+            qtdLocaisCompFiltrados > 0 ||
             Object.keys(colFiltros).length > 0 ||
             Boolean(filtroPedido) ||
             Boolean(filtroCodigo) ||
@@ -883,7 +954,8 @@ export default function DisponibilidadeEstoque({
                 </>
               )}
 
-              {(Object.keys(colFiltros).length > 0 ||
+              {(qtdLocaisCompFiltrados > 0 ||
+                Object.keys(colFiltros).length > 0 ||
                 Boolean(filtroPedido) ||
                 Boolean(filtroCodigo) ||
                 filtroDataInicio ||
@@ -899,6 +971,22 @@ export default function DisponibilidadeEstoque({
                   <span className="text-[10px] text-[#757575] font-semibold uppercase tracking-wider">
                     Filtros Ativos:
                   </span>
+                  {qtdLocaisCompFiltrados > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#FBF7F4] text-[#8B5A2B] border border-[#8B5A2B]/30">
+                      <strong>Fábrica (P):</strong>{" "}
+                      {locaisCompLista.slice(0, 3).join(", ")}
+                      {locaisCompLista.length > 3 ? ` (+${locaisCompLista.length - 3})` : ""}
+                      <button
+                        type="button"
+                        onClick={() => setFiltroLocaisComponente([])}
+                        className="hover:text-[#C62828] ml-0.5 font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8B5A2B]"
+                        title="Remover filtro de fábrica do componente (P)"
+                        aria-label="Remover filtro de fábrica do componente"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  )}
                   {Boolean(filtroPedido) && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#F5F5F5] text-[#1A1A1A] border border-[#E0E0E0]">
                       <strong>Pedido:</strong> {filtroPedido}

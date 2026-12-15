@@ -89,6 +89,7 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
             baixa=payload.get("baixa"),
             tipo=payload.get("tipo"),
             familias=payload.get("familias"),
+            locais_componente=payload.get("locais_componente"),
             ordem_op=payload.get("ordem_op"),
             todas_ops=bool(payload.get("todas_ops", False)),
             session_id=session_id,
@@ -103,6 +104,7 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
             baixa=payload.get("baixa"),
             tipo=payload.get("tipo"),
             familias=payload.get("familias"),
+            locais_componente=payload.get("locais_componente"),
             session_id=session_id,
             escopo_abatimento=payload.get("escopo_abatimento", "global"),
             filtros_escopo=payload.get("filtros_escopo"),
@@ -113,6 +115,8 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
         return service.carregar_divisao_fabricas()
     if method == "obter_familias_componentes_3":
         return {"familias": service.obter_familias_componentes_3(session_id=session_id)}
+    if method == "obter_locais_componentes_p":
+        return {"locais": service.obter_locais_componentes_p(session_id=session_id)}
     if method == "obter_matriz_faltantes_producao":
         return service.obter_matriz_faltantes_producao(
             filtros=payload.get("filtros"),
