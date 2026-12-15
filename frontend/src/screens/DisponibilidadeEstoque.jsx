@@ -171,6 +171,13 @@ export default function DisponibilidadeEstoque({
     ? [String(filtroLocaisComponente).trim()]
     : [];
   const qtdLocaisCompFiltrados = locaisCompLista.length;
+  const saldoTotalAvaliado = Number(metricas.total_itens_avaliados || 0);
+  const saldoDisp = Number(metricas.saldo_disponiveis ?? 0);
+  const saldoFalta = Number(metricas.saldo_com_falta ?? 0);
+  const percSaldoDisp =
+    saldoTotalAvaliado > 0 ? Math.min(100, (saldoDisp / saldoTotalAvaliado) * 100) : 0;
+  const percSaldoFalta =
+    saldoTotalAvaliado > 0 ? Math.min(100, (saldoFalta / saldoTotalAvaliado) * 100) : 0;
   const isInitialLoading = loading && itens.length === 0;
 
   /**
@@ -404,29 +411,33 @@ export default function DisponibilidadeEstoque({
             ) : (
               <>
                 <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
-                    {metricas.total_disponiveis.toLocaleString("pt-BR")}
+                  <span
+                    className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums"
+                    title="Saldo total das ordens 100% disponíveis na fila"
+                  >
+                    {formatarQtd(saldoDisp)}
                   </span>
-                  <span className="px-2 py-0.5 rounded-xs bg-[#3B6E4C]/10 text-[#3B6E4C] text-[11px] font-semibold tabular-nums">
-                    {metricas.total_itens_finais > 0
-                      ? formatarPerc((metricas.total_disponiveis / metricas.total_itens_finais) * 100)
-                      : "0%"}
+                  <span
+                    className="px-2 py-0.5 rounded-xs bg-[#3B6E4C]/10 text-[#3B6E4C] text-[11px] font-semibold tabular-nums"
+                    title="Percentual do saldo total disponível"
+                  >
+                    {formatarPerc(percSaldoDisp)}
                   </span>
                 </div>
                 <p className="text-xs font-mono font-semibold text-[#3B6E4C] mt-0.5 tabular-nums">
-                  <span className="font-sans font-normal text-[#757575]">Saldo: </span>
-                  {formatarQtd(metricas.saldo_disponiveis ?? 0)}
+                  <span className="font-sans font-normal text-[#757575]">Ordens: </span>
+                  {metricas.total_disponiveis.toLocaleString("pt-BR")}
+                  {metricas.total_itens_finais > 0 && (
+                    <span className="font-normal text-[#757575]">
+                      {" "}
+                      ({formatarPerc((metricas.total_disponiveis / metricas.total_itens_finais) * 100)})
+                    </span>
+                  )}
                 </p>
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
                     className="bg-[#3B6E4C] h-full transition-all duration-300"
-                    style={{
-                      width: `${
-                        metricas.total_itens_finais > 0
-                          ? Math.min(100, (metricas.total_disponiveis / metricas.total_itens_finais) * 100)
-                          : 0
-                      }%`,
-                    }}
+                    style={{ width: `${percSaldoDisp}%` }}
                   />
                 </div>
               </>
@@ -455,29 +466,33 @@ export default function DisponibilidadeEstoque({
             ) : (
               <>
                 <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums">
-                    {metricas.total_com_falta.toLocaleString("pt-BR")}
+                  <span
+                    className="text-2xl font-medium text-[#1A1A1A] tracking-tight tabular-nums"
+                    title="Saldo total das ordens com componentes faltando"
+                  >
+                    {formatarQtd(saldoFalta)}
                   </span>
-                  <span className="px-2 py-0.5 rounded-xs bg-[#B84A39]/10 text-[#B84A39] text-[11px] font-semibold tabular-nums">
-                    {metricas.total_itens_finais > 0
-                      ? formatarPerc((metricas.total_com_falta / metricas.total_itens_finais) * 100)
-                      : "0%"}
+                  <span
+                    className="px-2 py-0.5 rounded-xs bg-[#B84A39]/10 text-[#B84A39] text-[11px] font-semibold tabular-nums"
+                    title="Percentual do saldo total com falta"
+                  >
+                    {formatarPerc(percSaldoFalta)}
                   </span>
                 </div>
                 <p className="text-xs font-mono font-semibold text-[#B84A39] mt-0.5 tabular-nums">
-                  <span className="font-sans font-normal text-[#757575]">Saldo: </span>
-                  {formatarQtd(metricas.saldo_com_falta ?? 0)}
+                  <span className="font-sans font-normal text-[#757575]">Ordens: </span>
+                  {metricas.total_com_falta.toLocaleString("pt-BR")}
+                  {metricas.total_itens_finais > 0 && (
+                    <span className="font-normal text-[#757575]">
+                      {" "}
+                      ({formatarPerc((metricas.total_com_falta / metricas.total_itens_finais) * 100)})
+                    </span>
+                  )}
                 </p>
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
                     className="bg-[#B84A39] h-full transition-all duration-300"
-                    style={{
-                      width: `${
-                        metricas.total_itens_finais > 0
-                          ? Math.min(100, (metricas.total_com_falta / metricas.total_itens_finais) * 100)
-                          : 0
-                      }%`,
-                    }}
+                    style={{ width: `${percSaldoFalta}%` }}
                   />
                 </div>
               </>
