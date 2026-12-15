@@ -872,13 +872,13 @@ export default function DisponibilidadeEstoque({
               active={filtroEscopoAbatimento === "filtrado"}
               toneClass={
                 filtroEscopoAbatimento === "filtrado"
-                  ? "bg-[#FBF7F4] border-[#8B5A2B] text-[#8B5A2B] font-semibold"
+                  ? "bg-[#FFF8EB] border-[#D97706] text-[#92400E] font-semibold"
                   : ""
               }
-              title="Define se o estoque abate pela fila global completa ou apenas entre as ordens nos filtros atuais"
+              title="Fila Global (padrão real): abate o estoque em toda a carteira. Simular só no Filtro: ignora consumo de datas anteriores, OPs 2030 e outras fábricas fora do filtro."
               options={[
                 { value: "global", label: "Fila Global" },
-                { value: "filtrado", label: "Apenas no Filtro" },
+                { value: "filtrado", label: "Simular só no Filtro" },
               ]}
             />
 
@@ -1057,14 +1057,15 @@ export default function DisponibilidadeEstoque({
                     </span>
                   )}
                   {filtroEscopoAbatimento === "filtrado" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#FBF7F4] text-[#8B5A2B] border border-[#8B5A2B]/30">
-                      <strong>Abatimento:</strong> Apenas no Filtro
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] bg-[#FFF8EB] text-[#92400E] border border-[#D97706]/40">
+                      <Icon name="warning" aria-hidden="true" className="w-3 h-3 shrink-0 text-[#D97706]" />
+                      <strong>Simulação:</strong> só no filtro
                       <button
                         type="button"
                         onClick={() => setFiltroEscopoAbatimento("global")}
                         className="hover:text-[#C62828] ml-0.5 font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8B5A2B]"
-                        title="Voltar ao abatimento pela fila global"
-                        aria-label="Remover modo de abatimento Apenas no Filtro"
+                        title="Voltar ao abatimento real pela Fila Global"
+                        aria-label="Voltar para Fila Global"
                       >
                         ×
                       </button>
@@ -1142,6 +1143,28 @@ export default function DisponibilidadeEstoque({
                   ))}
                 </>
               )}
+            </div>
+          )}
+
+          {/* Alerta Visual de Simulação (quando Abatimento = Simular só no Filtro) */}
+          {filtroEscopoAbatimento === "filtrado" && (
+            <div
+              role="status"
+              className="px-3.5 py-2 border-t border-[#FDE68A] bg-[#FFF8EB] text-[#92400E] text-[11px] flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Icon name="warning" aria-hidden="true" className="w-4 h-4 shrink-0 text-[#D97706]" />
+                <span>
+                  <strong>Modo simulação ativo:</strong> o consumo de ordens fora do filtro (datas anteriores, OPs 2030 e outras fábricas) está sendo ignorado, o que pode superestimar a disponibilidade real.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFiltroEscopoAbatimento("global")}
+                className="shrink-0 px-2.5 py-1 rounded-xs bg-white border border-[#D97706]/50 text-[#92400E] hover:bg-[#FEF3C7] font-semibold cursor-pointer transition-colors"
+              >
+                Voltar para Fila Global
+              </button>
             </div>
           )}
         </search>

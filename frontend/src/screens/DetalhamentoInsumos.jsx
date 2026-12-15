@@ -116,10 +116,11 @@ export default function DetalhamentoInsumos({
 
               {(detalhesItem?.escopo_abatimento || filtroEscopoAbatimento) === "filtrado" && (
                 <span
-                  className="inline-flex items-center px-2 py-0.5 rounded-xs text-[10px] font-semibold bg-[#FBF7F4] text-[#8B5A2B] border border-[#8B5A2B]/30 shrink-0"
-                  title="Saldo na fila calculado considerando apenas os pedidos/OPs dentro dos filtros atuais"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[10px] font-semibold bg-[#FFF8EB] text-[#92400E] border border-[#D97706]/40 shrink-0"
+                  title="Modo simulação: saldo na fila calculado ignorando o consumo de pedidos/OPs fora dos filtros atuais"
                 >
-                  Abatimento: Apenas no Filtro
+                  <Icon name="warning" aria-hidden="true" className="w-3 h-3 shrink-0 text-[#D97706]" />
+                  <span>Simulação: só no filtro (ignora consumo externo)</span>
                 </span>
               )}
             </div>

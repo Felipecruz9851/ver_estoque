@@ -707,11 +707,15 @@ export default function MatrizFaltasProduzidos({
                           id={escopoId}
                           value={matrizEscopoAbatimento}
                           onChange={(e) => setMatrizEscopoAbatimento(e.target.value)}
-                          className="select-custom touch-target appearance-none w-full text-xs py-1 pl-2 pr-6 border border-[#E8E8E8] bg-white rounded-xs focus:border-[#1A1A1A] focus:ring-0 cursor-pointer"
-                          title="Fila Global: abate o estoque na fila completa e filtra os faltantes. Apenas Selecionados: abate o estoque exclusivamente entre os locais marcados."
+                          className={`select-custom touch-target appearance-none w-full text-xs py-1 pl-2 pr-6 border rounded-xs focus:border-[#1A1A1A] focus:ring-0 cursor-pointer ${
+                            matrizEscopoAbatimento === "filtrado"
+                              ? "bg-[#FFF8EB] border-[#D97706] text-[#92400E] font-semibold"
+                              : "border-[#E8E8E8] bg-white"
+                          }`}
+                          title="Fila Global Completa (real): abate o estoque na fila completa e filtra os faltantes. Simular só nos Marcados: ignora consumo de locais/datas fora do recorte."
                         >
                           <option value="global">Fila Global Completa</option>
-                          <option value="filtrado">Apenas Locais Marcados</option>
+                          <option value="filtrado">Simular só nos Marcados</option>
                         </select>
                         <Icon
                           name="expand_more"
@@ -719,6 +723,12 @@ export default function MatrizFaltasProduzidos({
                           className="pointer-events-none absolute right-1 w-4 h-4 shrink-0 text-[#757575]"
                         />
                       </div>
+                      {matrizEscopoAbatimento === "filtrado" && (
+                        <p className="mt-1 text-[10px] text-[#92400E] flex items-center gap-1">
+                          <Icon name="warning" aria-hidden="true" className="w-3 h-3 shrink-0 text-[#D97706]" />
+                          <span>Modo simulação: ignora consumo de locais/datas fora do recorte.</span>
+                        </p>
+                      )}
                     </div>
 
                     <div className="min-w-0">

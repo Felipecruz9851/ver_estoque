@@ -774,12 +774,12 @@ export default function ResumoFaltantes({
                 onClick={() => setFiltroEscopoAbatimento("filtrado")}
                 className={`touch-target min-h-[28px] px-2.5 text-xs rounded-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5A2B] ${
                   filtroEscopoAbatimento === "filtrado"
-                    ? "bg-[#8B5A2B] text-white font-semibold border-b-2 border-[#1A1A1A]"
+                    ? "bg-[#D97706] text-white font-semibold border-b-2 border-[#92400E]"
                     : "text-[#666] hover:text-[#1A1A1A]"
                 }`}
-                title="Abate o estoque apenas entre os pedidos/OPs dentro dos filtros atuais"
+                title="Modo simulação: ignora o consumo de ordens fora dos filtros atuais (datas anteriores, OPs 2030 e outras fábricas)"
               >
-                Apenas no Filtro
+                Simular só no Filtro
               </button>
             </div>
           </div>
@@ -789,6 +789,27 @@ export default function ResumoFaltantes({
             </button>
           )}
         </section>
+
+        {filtroEscopoAbatimento === "filtrado" && (
+          <div
+            role="status"
+            className="px-4 py-2.5 rounded-sm border border-[#FDE68A] bg-[#FFF8EB] text-[#92400E] text-xs flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Icon name="warning" aria-hidden="true" className="w-4 h-4 shrink-0 text-[#D97706]" />
+              <span>
+                <strong>Modo simulação ativo:</strong> o consumo de ordens fora do filtro (datas anteriores, OPs 2030 e outras fábricas) está sendo ignorado, o que pode subestimar os itens faltantes reais.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltroEscopoAbatimento("global")}
+              className="touch-target shrink-0 px-3 py-1 rounded-xs bg-white border border-[#D97706]/50 text-[#92400E] hover:bg-[#FEF3C7] text-[11px] font-semibold cursor-pointer transition-colors"
+            >
+              Voltar para Fila Global
+            </button>
+          </div>
+        )}
 
         {/* Métricas */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
