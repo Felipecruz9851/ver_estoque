@@ -142,6 +142,8 @@ export default function VerEstoque() {
     total_itens_avaliados: 0,
     total_disponiveis: 0,
     total_com_falta: 0,
+    saldo_disponiveis: 0,
+    saldo_com_falta: 0,
     total_pedidos: 0,
     total_simulados: 0,
   });

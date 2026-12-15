@@ -43,6 +43,8 @@ def test_analisar_itens_finais_filtro_locais_componente():
     met_cad = res_cad["metricas"]
     assert 0 < met_cad["total_itens_finais"] <= total_geral
     assert met_cad["total_itens_finais"] == met_cad["total_disponiveis"] + met_cad["total_com_falta"]
+    assert "saldo_disponiveis" in met_cad and "saldo_com_falta" in met_cad
+    assert abs((met_cad["saldo_disponiveis"] + met_cad["saldo_com_falta"]) - met_cad["total_itens_avaliados"]) <= 0.01
     assert met_cad["total_com_falta"] <= falta_geral
     for it in res_cad["itens"]:
         assert it["total_componentes"] > 0
@@ -377,6 +379,7 @@ def test_consistencia_soma_kpis_estof_ul_cadeiras_e_cc_fabri01():
 
     assert all(it["total_componentes"] > 0 for it in res_comb["itens"])
     assert m_comb["total_itens_finais"] == m_comb["total_disponiveis"] + m_comb["total_com_falta"]
+    assert abs((m_comb["saldo_disponiveis"] + m_comb["saldo_com_falta"]) - m_comb["total_itens_avaliados"]) <= 0.01
 
     chaves_cad = {(x["item_final"], x["pedido"], x["fabrica"]) for x in res_cad["itens"]}
     chaves_fab01 = {(x["item_final"], x["pedido"], x["fabrica"]) for x in res_fab01["itens"]}
@@ -384,6 +387,8 @@ def test_consistencia_soma_kpis_estof_ul_cadeiras_e_cc_fabri01():
         assert m_cad["total_itens_finais"] + m_fab01["total_itens_finais"] == m_comb["total_itens_finais"]
         assert m_cad["total_disponiveis"] + m_fab01["total_disponiveis"] == m_comb["total_disponiveis"]
         assert m_cad["total_com_falta"] + m_fab01["total_com_falta"] == m_comb["total_com_falta"]
+        assert abs((m_cad["saldo_disponiveis"] + m_fab01["saldo_disponiveis"]) - m_comb["saldo_disponiveis"]) <= 0.01
+        assert abs((m_cad["saldo_com_falta"] + m_fab01["saldo_com_falta"]) - m_comb["saldo_com_falta"]) <= 0.01
 
 
 def test_rpc_main_locais_componente():

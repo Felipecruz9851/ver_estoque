@@ -74,6 +74,8 @@ export default function DisponibilidadeEstoque({
     total_pedidos: 0,
     total_disponiveis: 0,
     total_com_falta: 0,
+    saldo_disponiveis: 0,
+    saldo_com_falta: 0,
     total_simulados: 0,
   },
   filtroLocal,
@@ -394,6 +396,7 @@ export default function DisponibilidadeEstoque({
                   <div className="h-7 w-16 bg-[#EAEAEA] rounded-xs animate-pulse" />
                   <div className="h-4 w-10 bg-[#E8F0EA] rounded-xs animate-pulse" />
                 </div>
+                <div className="h-3.5 w-24 bg-[#F0F0F0] rounded-xs animate-pulse mt-1" />
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div className="bg-[#D5E6D9] h-full w-1/2 animate-pulse" />
                 </div>
@@ -410,6 +413,10 @@ export default function DisponibilidadeEstoque({
                       : "0%"}
                   </span>
                 </div>
+                <p className="text-xs font-mono font-semibold text-[#3B6E4C] mt-0.5 tabular-nums">
+                  <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                  {formatarQtd(metricas.saldo_disponiveis ?? 0)}
+                </p>
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
                     className="bg-[#3B6E4C] h-full transition-all duration-300"
@@ -440,6 +447,7 @@ export default function DisponibilidadeEstoque({
                   <div className="h-7 w-16 bg-[#EAEAEA] rounded-xs animate-pulse" />
                   <div className="h-4 w-10 bg-[#F9E4E0] rounded-xs animate-pulse" />
                 </div>
+                <div className="h-3.5 w-24 bg-[#F0F0F0] rounded-xs animate-pulse mt-1" />
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div className="bg-[#F2CBC4] h-full w-1/2 animate-pulse" />
                 </div>
@@ -456,6 +464,10 @@ export default function DisponibilidadeEstoque({
                       : "0%"}
                   </span>
                 </div>
+                <p className="text-xs font-mono font-semibold text-[#B84A39] mt-0.5 tabular-nums">
+                  <span className="font-sans font-normal text-[#757575]">Saldo: </span>
+                  {formatarQtd(metricas.saldo_com_falta ?? 0)}
+                </p>
                 <div className="w-full bg-[#EEEEEE] h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
                     className="bg-[#B84A39] h-full transition-all duration-300"

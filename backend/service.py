@@ -2865,6 +2865,8 @@ def analisar_itens_finais(
                 "total_itens_avaliados": 0,
                 "total_disponiveis": 0,
                 "total_com_falta": 0,
+                "saldo_disponiveis": 0,
+                "saldo_com_falta": 0,
                 "total_pedidos": 0,
                 "total_simulados": 0,
             },
@@ -2953,23 +2955,27 @@ def analisar_itens_finais(
 
         # Métricas consolidadas antes dos filtros de status e coluna
         total_itens_finais = len(itens_resumo)
-        total_disponiveis = int((itens_resumo["status"] == "Disponível").sum())
-        total_com_falta = int((itens_resumo["status"] == "Com Falta").sum())
+        mask_disp = itens_resumo["status"] == "Disponível"
+        mask_falta = itens_resumo["status"] == "Com Falta"
+        total_disponiveis = int(mask_disp.sum())
+        total_com_falta = int(mask_falta.sum())
         total_pedidos = int(itens_resumo["raiz_Pedido_Str"].replace("", np.nan).dropna().nunique())
-        total_itens_avaliados_raw = round(
-            float(pd.to_numeric(itens_resumo["raiz_Saldo"], errors="coerce").fillna(0.0).sum()),
-            2,
-        )
-        total_itens_avaliados = (
-            int(total_itens_avaliados_raw)
-            if total_itens_avaliados_raw % 1 == 0
-            else total_itens_avaliados_raw
-        )
+        saldos_num = pd.to_numeric(itens_resumo["raiz_Saldo"], errors="coerce").fillna(0.0)
+
+        def _norm_saldo_metrica(val: float) -> Any:
+            r = round(float(val), 2)
+            return int(r) if r % 1 == 0 else r
+
+        total_itens_avaliados = _norm_saldo_metrica(saldos_num.sum())
+        saldo_disponiveis = _norm_saldo_metrica(saldos_num[mask_disp].sum())
+        saldo_com_falta = _norm_saldo_metrica(saldos_num[mask_falta].sum())
         metricas_dict = {
             "total_itens_finais": total_itens_finais,
             "total_itens_avaliados": total_itens_avaliados,
             "total_disponiveis": total_disponiveis,
             "total_com_falta": total_com_falta,
+            "saldo_disponiveis": saldo_disponiveis,
+            "saldo_com_falta": saldo_com_falta,
             "total_pedidos": total_pedidos,
             "total_simulados": total_simulados_global,
         }
