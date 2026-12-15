@@ -46,15 +46,15 @@ def test_analisar_itens_finais_filtro_familias():
     falta_geral = res_todos["metricas"]["total_com_falta"]
     assert total_geral == disp_geral + falta_geral
 
-    # 2. Com filtro de família CST (tecidos customizados)
+    # 2. Com filtro de família CST (tecidos customizados): omite ordens sem nenhum componente CST
     res_cst = service.analisar_itens_finais(filtros={"familias": ["CST"]}, page=0, page_size=20)
     assert "metricas" in res_cst
     met_cst = res_cst["metricas"]
-    assert met_cst["total_itens_finais"] == total_geral
-
-    # O número de disponíveis considerando apenas CST deve ser significativamente maior
-    # do que considerando todos os insumos (pois quem não usa CST ou tem CST fica 100% disponível)
-    assert met_cst["total_disponiveis"] >= disp_geral
+    assert 0 < met_cst["total_itens_finais"] < total_geral
+    assert met_cst["total_itens_finais"] == met_cst["total_disponiveis"] + met_cst["total_com_falta"]
+    assert met_cst["total_com_falta"] <= falta_geral
+    for item in res_cst["itens"]:
+        assert item["total_componentes"] > 0
 
 
 def test_obter_detalhes_item_com_filtro_familia():

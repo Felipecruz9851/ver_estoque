@@ -26,7 +26,7 @@ Componente modal nativo em `<dialog>` (`showModal()`/`close()` com `closedby="an
 
 ## Regra de Negócio de Recálculo (Itens iniciados em 3)
 - **Escopo Exclusivo de Famílias:** Quando uma ou mais famílias são filtradas (e não a totalidade), o motor de cálculo MRP (`backend/service.py`) recalcula a fila de atendimento avaliando exclusivamente os componentes iniciados em `3` que pertencem às famílias selecionadas.
-- **Itens Não-3 e Outras Famílias:** Componentes que não começam com `3` (ex: peças produzidas tipo `P` iniciadas em `2`, `4`, `8`, etc.) e insumos iniciados em `3` de famílias não selecionadas são desconsiderados na avaliação de disponibilidade e faltas do item final.
+- **Itens Não-3 e Outras Famílias:** Componentes que não começam com `3` (ex: peças produzidas tipo `P` iniciadas em `2`, `4`, `8`, etc.) e insumos iniciados em `3` de famílias não selecionadas são desconsiderados na avaliação de disponibilidade e faltas do item final. Ordens que não utilizam nenhum componente das famílias selecionadas (`total_componentes == 0`) são omitidas da listagem e dos KPIs para evitar distorção de `100% Disponíveis`.
 - **Propagação Multinível de Peças Produzidas:** Caso um componente produzido tipo `P` (iniciado em `2`) tenha falta de saldo, a necessidade é propagada normalmente para seus nós filhos na árvore estrutural (onde podem residir insumos iniciados em `3` da família filtrada, ex: ferragens ou tecidos).
 - **Sem Filtro (Totalidade ou Vazio):** Caso nenhuma família esteja marcada ou todas estejam selecionadas, o sistema opera no modo global padrão avaliando todos os componentes normalmente.
 

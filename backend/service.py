@@ -1808,10 +1808,12 @@ def _aplicar_camada2_fila(
     locais_producao: List[str],
     b_norm: str,
     t_norm: str,
+    filtrar_sem_componentes: bool = False,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
     """
     Camada 2 do cache MRP: aplica filtros de Baixa (`S`/`N`) e Tipo (`C`/`P`) sobre `comp_agg`
     já calculado e consolida `totais_fila` e `itens_resumo` sem reexecutar o loop MRP.
+    Quando `filtrar_sem_componentes=True`, omite ordens com `total_componentes == 0`.
     """
     if filas.empty:
         itens_resumo = filas.copy()
@@ -1864,6 +1866,8 @@ def _aplicar_camada2_fila(
     itens_resumo["status"] = np.where(
         itens_resumo["componentes_faltando"] == 0, "Disponível", "Com Falta"
     )
+    if filtrar_sem_componentes:
+        itens_resumo = itens_resumo[itens_resumo["total_componentes"] > 0]
     itens_resumo = itens_resumo.sort_values(by="_ordem_fila", ascending=True).reset_index(drop=True)
     return itens_resumo, comp_agg_escopo, locais_producao
 
@@ -2181,7 +2185,14 @@ def _calcular_fila_todas_ops(
         filtros_escopo=filtros_escopo,
         locais_comp_set=locais_comp_set,
     )
-    return _aplicar_camada2_fila(filas, comp_agg, locais_producao, b_norm, t_norm)
+    return _aplicar_camada2_fila(
+        filas,
+        comp_agg,
+        locais_producao,
+        b_norm,
+        t_norm,
+        filtrar_sem_componentes=bool(fam_set or locais_comp_set),
+    )
 
 
 def _obter_fila_calculada(
@@ -2330,7 +2341,12 @@ def _obter_fila_calculada(
             cache_base_map[base_key] = (filas_base, comp_agg_base, locais_producao)
 
     itens_resumo, comp_agg_escopo, locais_producao = _aplicar_camada2_fila(
-        filas_base, comp_agg_base, locais_producao, b_norm, t_norm
+        filas_base,
+        comp_agg_base,
+        locais_producao,
+        b_norm,
+        t_norm,
+        filtrar_sem_componentes=bool(fam_set or locais_comp_set),
     )
 
     with lock_filas:

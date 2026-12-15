@@ -45,6 +45,7 @@ tags: [regras-negocio, calculo, parametros, estoque, fifo, atendimento, multiniv
     - `familias` restringe a avaliação de disponibilidade aos componentes iniciados em `3` das famílias selecionadas; `locais_componente` restringe aos componentes produzidos (`Tipo == 'P'`) cuja fábrica/local resolvido pertença à lista filtrada (ex.: `CADEIRAS`).
     - Quando ambos os filtros estão ativos simultaneamente, aplica-se união (`OR`), avaliando itens `3` das famílias marcadas **ou** componentes `Tipo == 'P'` das fábricas marcadas.
     - No loop multinível padrão, peças produzidas (`Tipo == 'P'`) que não pertencem ao filtro têm seu estoque abatido normalmente e propagam `fator_filho > 0` para `proximos_pais`, garantindo alcance de subcomponentes filtrados em níveis `>= 2`.
+    - Em `_aplicar_camada2_fila`, quando `familias` ou `locais_componente` estiver ativo (`filtrar_sem_componentes=True`), ordens que não consomem nenhum componente aderente ao filtro (`total_componentes == 0`) são omitidas de `itens_resumo` (tabela, KPIs e Excel), evitando que ordens `0/0` sejam contabilizadas como `100% Disponíveis`.
   - **Status do Item Final:** Um item final só tem `status = "Disponível"` se 100% dos seus componentes ativos na estrutura estiverem disponíveis na fila.
 - **Saída Esperada:**
   - `saldo_disponivel`: Float (saldo remanescente na fila antes do abatimento deste consumo).

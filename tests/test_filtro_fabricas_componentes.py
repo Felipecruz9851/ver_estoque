@@ -34,15 +34,18 @@ def test_analisar_itens_finais_filtro_locais_componente():
     assert "CADEIRAS" in res_todos["locais_componentes_p"]
 
     total_geral = res_todos["metricas"]["total_itens_finais"]
-    disp_geral = res_todos["metricas"]["total_disponiveis"]
+    falta_geral = res_todos["metricas"]["total_com_falta"]
 
-    # Filtro via lista
+    # Filtro via lista: omite ordens sem nenhum componente da fábrica filtrada (0/0)
     res_cad = service.analisar_itens_finais(
         filtros={"locais_componente": ["CADEIRAS"]}, page=0, page_size=20
     )
     met_cad = res_cad["metricas"]
-    assert met_cad["total_itens_finais"] == total_geral
-    assert met_cad["total_disponiveis"] >= disp_geral
+    assert 0 < met_cad["total_itens_finais"] <= total_geral
+    assert met_cad["total_itens_finais"] == met_cad["total_disponiveis"] + met_cad["total_com_falta"]
+    assert met_cad["total_com_falta"] <= falta_geral
+    for it in res_cad["itens"]:
+        assert it["total_componentes"] > 0
 
     # Filtro via string equivalente deve retornar exatamente o mesmo resultado
     res_cad_str = service.analisar_itens_finais(
@@ -61,15 +64,19 @@ def test_analisar_itens_finais_filtro_locais_componente():
     )
     assert res_todos_str["metricas"] == res_todos["metricas"]
 
-    # Modo Todas as OPs também respeita o filtro
+    # Modo Todas as OPs também respeita o filtro e omite OPs 0/0
     res_ops_todos = service.analisar_itens_finais(
         filtros={"todas_ops": True}, page=0, page_size=20
     )
     res_ops_cad = service.analisar_itens_finais(
         filtros={"todas_ops": True, "locais_componente": ["CADEIRAS"]}, page=0, page_size=20
     )
-    assert res_ops_cad["metricas"]["total_itens_finais"] == res_ops_todos["metricas"]["total_itens_finais"]
-    assert res_ops_cad["metricas"]["total_disponiveis"] >= res_ops_todos["metricas"]["total_disponiveis"]
+    met_ops_cad = res_ops_cad["metricas"]
+    assert 0 < met_ops_cad["total_itens_finais"] <= res_ops_todos["metricas"]["total_itens_finais"]
+    assert met_ops_cad["total_itens_finais"] == met_ops_cad["total_disponiveis"] + met_ops_cad["total_com_falta"]
+    assert met_ops_cad["total_com_falta"] <= res_ops_todos["metricas"]["total_com_falta"]
+    for it in res_ops_cad["itens"]:
+        assert it["total_componentes"] > 0
 
 
 def test_obter_detalhes_item_com_filtro_local_componente():
@@ -135,35 +142,43 @@ def test_obter_resumo_faltantes_com_filtro_local_componente():
 def test_combinacao_familias_e_locais_componente_uniao():
     """Valida união (OR) quando familias (Tipo 3) e locais_componente (Tipo P) são combinados."""
     res_cst = service.analisar_itens_finais(
-        filtros={"familias": ["CST"]}, page=0, page_size=5
+        filtros={"familias": ["CST"]}, page=0, page_size=20
     )
     res_cad = service.analisar_itens_finais(
-        filtros={"locais_componente": ["CADEIRAS"]}, page=0, page_size=5
+        filtros={"locais_componente": ["CADEIRAS"]}, page=0, page_size=20
     )
     res_comb = service.analisar_itens_finais(
         filtros={"familias": ["CST"], "locais_componente": ["CADEIRAS"]},
         page=0,
-        page_size=5,
+        page_size=20,
     )
 
-    disp_cst = res_cst["metricas"]["total_disponiveis"]
-    disp_cad = res_cad["metricas"]["total_disponiveis"]
+    tot_cst = res_cst["metricas"]["total_itens_finais"]
+    tot_cad = res_cad["metricas"]["total_itens_finais"]
+    tot_comb = res_comb["metricas"]["total_itens_finais"]
     disp_comb = res_comb["metricas"]["total_disponiveis"]
+    falta_comb = res_comb["metricas"]["total_com_falta"]
 
-    assert res_comb["metricas"]["total_itens_finais"] == res_cst["metricas"]["total_itens_finais"]
-    # União avalia mais componentes que cada filtro isolado, logo disponíveis <= min(isolados)
-    assert disp_comb <= min(disp_cst, disp_cad)
+    assert max(tot_cst, tot_cad) <= tot_comb <= tot_cst + tot_cad
+    assert tot_comb == disp_comb + falta_comb
+    assert falta_comb >= max(
+        res_cst["metricas"]["total_com_falta"],
+        res_cad["metricas"]["total_com_falta"],
+    )
+    for it in res_comb["itens"]:
+        assert it["total_componentes"] > 0
 
 
 def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
     """
-    Valida propagação multinível em DataFrame sintético:
+    Valida propagação multinível em DataFrame sintético e omissão de ordens sem componentes (0/0):
     Raiz X -> intermediário Tipo P (CC FABRI01) -> folha Tipo P (CADEIRAS) + comprado 3XXX.
+    Raiz Y -> apenas comprado 3XXX (sem componente CADEIRAS, deve ser omitida no filtro).
     """
-    def _montar_df(estoque_intermediario: float) -> pd.DataFrame:
+    def _montar_df(estoque_intermediario: float, estoque_cad: float = 0.0) -> pd.DataFrame:
         dt_ab = pd.Timestamp("2026-12-10")
         dt_ent = pd.Timestamp("2026-12-20")
-        base = {
+        base_x = {
             "Pedido": 999001,
             "Representante": "1",
             "Entrega Pedido": dt_ent,
@@ -187,9 +202,17 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
             "simulado": False,
             "origem_simulacao": "",
         }
+        base_y = {
+            **base_x,
+            "Pedido": 999002,
+            "raiz_Item Final": "ITEM_RAIZ_SEM_CAD",
+            "raiz_Pedido": 999002,
+            "raiz_Descricao": "PRODUTO SEM CADEIRAS",
+            "raiz_Pedido_Str": "999002",
+        }
         linhas = [
             {
-                **base,
+                **base_x,
                 "Tipo": "P",
                 "Ordem Prod": "OP_INT_1",
                 "Item": "COMP_INT_FAB01",
@@ -205,7 +228,7 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
                 "estoque": estoque_intermediario,
             },
             {
-                **base,
+                **base_x,
                 "Tipo": "P",
                 "Ordem Prod": "OP_CAD_1",
                 "Item": "COMP_FOLHA_CAD",
@@ -218,10 +241,10 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
                 "Familia": "CAD",
                 "Ordem": "OP_INT_1",
                 "Den. Item": "COMPONENTE CADEIRAS",
-                "estoque": 0.0,
+                "estoque": estoque_cad,
             },
             {
-                **base,
+                **base_x,
                 "Tipo": "C",
                 "Ordem Prod": None,
                 "Item": "3COMP_TECIDO",
@@ -236,6 +259,22 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
                 "Den. Item": "INSUMO COMPRADO 3",
                 "estoque": 0.0,
             },
+            {
+                **base_y,
+                "Tipo": "C",
+                "Ordem Prod": None,
+                "Item": "3COMP_TECIDO",
+                "Consumo": 1.0,
+                "Ordem Cons": "OP_RAIZ_2",
+                "item_pai": "ITEM_RAIZ_SEM_CAD",
+                "nivel": 1,
+                "Saldo": 1.0,
+                "Local Prod.": "",
+                "Familia": "TEC",
+                "Ordem": "OP_RAIZ_2",
+                "Den. Item": "INSUMO COMPRADO 3",
+                "estoque": 0.0,
+            },
         ]
         return pd.DataFrame(linhas)
 
@@ -247,8 +286,8 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
     monkeypatch.setattr(service, "_global_cache_view_itens", {})
     monkeypatch.setattr(service, "_global_cache_resumo_faltantes", {})
 
-    # Cenário 1: intermediário sem estoque -> necessidade propaga até folha de CADEIRAS
-    df_sem_est = _montar_df(estoque_intermediario=0.0)
+    # Cenário 1: intermediário sem estoque, folha CADEIRAS sem estoque -> apenas X entra como Com Falta (Y omitido)
+    df_sem_est = _montar_df(estoque_intermediario=0.0, estoque_cad=0.0)
     monkeypatch.setattr(service, "obter_cons_efetivo", lambda recarregar=False, session_id=None: df_sem_est)
     service.obter_sessao(sess_id).invalidar_cache_fila()
 
@@ -260,6 +299,7 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
     )
     assert res_falta["total_registros"] == 1
     item_res = res_falta["itens"][0]
+    assert item_res["item_final"] == "ITEM_RAIZ_X"
     assert item_res["status"] == "Com Falta"
     assert item_res["total_componentes"] == 1
     assert item_res["componentes_faltando"] == 1
@@ -274,9 +314,23 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
     assert [c["item"] for c in det_falta["faltando"]] == ["COMP_FOLHA_CAD"]
     assert det_falta["disponiveis"] == []
 
-    # Cenário 2: intermediário com estoque suficiente -> não explode CADEIRAS -> item final Disponível
-    df_com_est = _montar_df(estoque_intermediario=1.0)
+    # Cenário 2: intermediário com estoque suficiente -> não explode CADEIRAS -> ambas ordens omitidas (0/0)
+    df_com_est = _montar_df(estoque_intermediario=1.0, estoque_cad=0.0)
     monkeypatch.setattr(service, "obter_cons_efetivo", lambda recarregar=False, session_id=None: df_com_est)
+    monkeypatch.setattr(service, "_cache_locais_componentes_p", None)
+    service.invalidar_todas_as_sessoes()
+
+    res_omitido = service.analisar_itens_finais(
+        filtros={"locais_componente": ["CADEIRAS"]},
+        page=0,
+        page_size=10,
+        session_id=sess_id,
+    )
+    assert res_omitido["total_registros"] == 0
+
+    # Cenário 3: intermediário sem estoque, folha CADEIRAS COM estoque suficiente -> X entra como Disponível (1/1)
+    df_cad_ok = _montar_df(estoque_intermediario=0.0, estoque_cad=2.0)
+    monkeypatch.setattr(service, "obter_cons_efetivo", lambda recarregar=False, session_id=None: df_cad_ok)
     monkeypatch.setattr(service, "_cache_locais_componentes_p", None)
     service.invalidar_todas_as_sessoes()
 
@@ -287,9 +341,49 @@ def test_propagacao_multinivel_local_componente_sintetico(monkeypatch):
         session_id=sess_id,
     )
     assert res_disp["total_registros"] == 1
+    assert res_disp["itens"][0]["item_final"] == "ITEM_RAIZ_X"
     assert res_disp["itens"][0]["status"] == "Disponível"
-    assert res_disp["itens"][0]["total_componentes"] == 0
+    assert res_disp["itens"][0]["total_componentes"] == 1
+    assert res_disp["itens"][0]["componentes_disponiveis"] == 1
     assert res_disp["itens"][0]["componentes_faltando"] == 0
+
+
+def test_consistencia_soma_kpis_estof_ul_cadeiras_e_cc_fabri01():
+    """
+    Valida que em ESTOF UL (>= 17/12/2026, Abatimento Apenas no Filtro),
+    nenhuma ordem 0/0 entra nos KPIs e a soma entre fábricas disjuntas fecha exatamente.
+    """
+    base = {
+        "local_producao": ["ESTOF UL"],
+        "tipo_data": "abertura_op",
+        "data_inicio": "2026-12-17",
+        "data_fim": "",
+        "filtro_2030": "todos",
+        "escopo_abatimento": "filtrado",
+    }
+    res_cad = service.analisar_itens_finais(
+        filtros={**base, "locais_componente": ["CADEIRAS"]}, page=0, page_size=5000
+    )
+    res_fab01 = service.analisar_itens_finais(
+        filtros={**base, "locais_componente": ["CC FABRI01"]}, page=0, page_size=5000
+    )
+    res_comb = service.analisar_itens_finais(
+        filtros={**base, "locais_componente": ["CADEIRAS", "CC FABRI01"]}, page=0, page_size=5000
+    )
+
+    m_cad = res_cad["metricas"]
+    m_fab01 = res_fab01["metricas"]
+    m_comb = res_comb["metricas"]
+
+    assert all(it["total_componentes"] > 0 for it in res_comb["itens"])
+    assert m_comb["total_itens_finais"] == m_comb["total_disponiveis"] + m_comb["total_com_falta"]
+
+    chaves_cad = {(x["item_final"], x["pedido"], x["fabrica"]) for x in res_cad["itens"]}
+    chaves_fab01 = {(x["item_final"], x["pedido"], x["fabrica"]) for x in res_fab01["itens"]}
+    if not (chaves_cad & chaves_fab01):
+        assert m_cad["total_itens_finais"] + m_fab01["total_itens_finais"] == m_comb["total_itens_finais"]
+        assert m_cad["total_disponiveis"] + m_fab01["total_disponiveis"] == m_comb["total_disponiveis"]
+        assert m_cad["total_com_falta"] + m_fab01["total_com_falta"] == m_comb["total_com_falta"]
 
 
 def test_rpc_main_locais_componente():
