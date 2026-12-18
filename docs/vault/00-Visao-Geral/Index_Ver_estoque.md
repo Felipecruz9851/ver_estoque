@@ -99,6 +99,7 @@ graph TD
 * [[05-Automacoes/Sincronizacao_Remota_Snapshots|Sincronizacao_Remota_Snapshots]]: Nota histórica do sincronizador remoto descontinuado (`366n:8001`).
 * [[05-Automacoes/Coleta_Feriados_PCP|Coleta_Feriados_PCP]]: Raspador assíncrono em lote para extração do calendário fabril da Intranet.
 
-### Histórico e Logbook
+### Histórico, Manual e Logbook
+* [[../MANUAL_DE_USO|MANUAL_DE_USO]]: Manual completo de uso para usuários finais (telas, filtros, cálculos, simulador e roteiros operacionais em `./docs/MANUAL_DE_USO.md`).
 * [[Ver_estoque-logbook/LOGBOOK_INDEX|LOGBOOK_INDEX]]: Índice cronológico de sessões e histórico operacional do projeto.
 * [[Ver_estoque-logbook/2026-11-05|2026-11-05]]: Diário de bordo da sessão corrente (Estruturação completa do Vault e grafo Obsidian).
