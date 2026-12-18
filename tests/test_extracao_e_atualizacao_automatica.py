@@ -385,3 +385,34 @@ def test_api_endpoints_atualizacao_status_e_executar(monkeypatch):
         assert r_rpc_exec.status_code == 200
         assert r_rpc_exec.json()["sucesso"] is True
         assert r_rpc_exec.json()["origem"] == "rpc"
+
+
+def test_settings_sem_credenciais_hardcoded_e_carrega_dotenv(tmp_path, monkeypatch):
+    import os
+    import re
+
+    conteudo_settings = (BASE_DIR / "backend" / "settings.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("VER_ESTOQUE_INTRANET_USER", "").strip()' in conteudo_settings
+    assert 'os.environ.get("VER_ESTOQUE_INTRANET_PASS", "")' in conteudo_settings
+    assert not re.search(
+        r'VER_ESTOQUE_INTRANET_(?:USER|PASS)"\s*,\s*"[^"]+"', conteudo_settings
+    )
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comentário de teste\n"
+        "VER_ESTOQUE_INTRANET_USER='usuario.teste'\n"
+        'export VER_ESTOQUE_INTRANET_PASS="senha#teste"\n'
+        "VER_ESTOQUE_VAR_EXTRA=valor_extra\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.delenv("VER_ESTOQUE_INTRANET_USER", raising=False)
+    monkeypatch.delenv("VER_ESTOQUE_INTRANET_PASS", raising=False)
+    monkeypatch.setenv("VER_ESTOQUE_VAR_EXTRA", "ja_definida_no_so")
+
+    settings._carregar_dotenv([env_file])
+
+    assert os.environ["VER_ESTOQUE_INTRANET_USER"] == "usuario.teste"
+    assert os.environ["VER_ESTOQUE_INTRANET_PASS"] == "senha#teste"
+    assert os.environ["VER_ESTOQUE_VAR_EXTRA"] == "ja_definida_no_so"

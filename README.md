@@ -4,8 +4,9 @@ Projeto autônomo que analisa a disponibilidade de itens finais contra o estoque
 
 ## Uso
 1. Instale as dependências: `pip install -r backend/requirements.txt`.
-2. Compile o frontend (uma vez): `cd frontend && npm install && npm run build`.
-3. Execute `iniciar.bat` (ou `python backend/main.py` / `cd backend && python main.py`) e abra http://localhost:8687/ver_estoque.
+2. Copie `.env.example` para `.env` na raiz do projeto (ou configure variáveis de ambiente do sistema) com `VER_ESTOQUE_INTRANET_USER` e `VER_ESTOQUE_INTRANET_PASS`. O arquivo `.env` é ignorado pelo Git e nunca deve ser versionado.
+3. Compile o frontend (uma vez): `cd frontend && npm install && npm run build`.
+4. Execute `iniciar.bat` (ou `python backend/main.py` / `cd backend && python main.py`) e abra http://localhost:8687/ver_estoque.
    - Os snapshots Parquet (`ordens`, `cons`, `estoque` situações `L`+`I` e `apoio_compras`) são gerados e salvos localmente em `./backend/data/snapshots/` pelo módulo `backend/extrator.py` e atualizados automaticamente em background a cada 30 minutos (`backend/atualizador.py`).
    - Também é possível gerar um snapshot manualmente via CLI: `python backend/extrator.py`.
 

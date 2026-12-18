@@ -3,6 +3,8 @@ frontend/dist/
 __pycache__/
 *.pyc
 .venv/
+.env
+backend/.env
 backend/data/exports/
 *.pkl
 *.parquet

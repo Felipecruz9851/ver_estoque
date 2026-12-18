@@ -3,10 +3,50 @@
 import json
 import os
 from pathlib import Path
-from typing import List, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent
+
+
+def _carregar_dotenv(env_paths: Optional[Iterable[Path]] = None) -> None:
+    """
+    Carrega variáveis de ambiente a partir de arquivos `.env` locais (sem dependências externas),
+    preservando variáveis já definidas no ambiente do sistema operacional (`os.environ.setdefault`).
+    """
+    caminhos = (
+        list(env_paths)
+        if env_paths is not None
+        else [PROJECT_ROOT / ".env", BACKEND_DIR / ".env"]
+    )
+    for caminho in caminhos:
+        try:
+            if not caminho.is_file():
+                continue
+            for linha_raw in caminho.read_text(encoding="utf-8").splitlines():
+                linha = linha_raw.strip()
+                if not linha or linha.startswith("#"):
+                    continue
+                if linha.startswith("export "):
+                    linha = linha[7:].strip()
+                if "=" not in linha:
+                    continue
+                chave, valor = linha.split("=", 1)
+                chave = chave.strip()
+                valor = valor.strip()
+                if not chave:
+                    continue
+                if len(valor) >= 2 and (
+                    (valor[0] == '"' and valor[-1] == '"')
+                    or (valor[0] == "'" and valor[-1] == "'")
+                ):
+                    valor = valor[1:-1]
+                os.environ.setdefault(chave, valor)
+        except Exception as exc:
+            print(f"[settings] Aviso ao ler '{caminho}': {exc}")
+
+
+_carregar_dotenv()
 
 DATA_DIR = Path(os.environ.get("VER_ESTOQUE_DATA_DIR", BACKEND_DIR / "data"))
 # Pasta onde os snapshots são armazenados e consumidos.
@@ -76,7 +116,7 @@ def obter_locais_extracao() -> List[str]:
             print(f"[settings] Aviso ao ler locais de {DIVISAO_FABRICAS_FILE.name}: {exc}")
     return sorted(locais)
 
-INTRANET_DEFAULT_USER = os.environ.get("VER_ESTOQUE_INTRANET_USER", "")
+INTRANET_DEFAULT_USER = os.environ.get("VER_ESTOQUE_INTRANET_USER", "").strip()
 INTRANET_DEFAULT_PASS = os.environ.get("VER_ESTOQUE_INTRANET_PASS", "")
 
 FRONTEND_DIST = Path(
