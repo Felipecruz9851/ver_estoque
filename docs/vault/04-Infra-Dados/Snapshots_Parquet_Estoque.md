@@ -2,18 +2,19 @@
 modulo: "Snapshots_Parquet_Estoque"
 tipo: "infra"
 linguagem: "python"
-data_atualizacao: 2026-11-05
+data_atualizacao: 2026-12-18
 tags: [codigo, infra, dados, parquet, snapshots, polars]
 ---
 
 # Módulo: Snapshots_Parquet_Estoque
 
-**Responsabilidade:** Infraestrutura de armazenamento e leitura colunar dos snapshots diários do ERP em `./backend/data/snapshots/`. Armazena exclusivamente pastas estruturadas contendo as tabelas sincronizadas (`ordens.parquet`, `cons.parquet`, `estoque.parquet`, `apoio_compras.parquet`) e arquivo de controle de versão `_sync_meta.json`. O formato monolítico Pickle (`.pkl`) foi descontinuado.
+**Responsabilidade:** Infraestrutura de armazenamento e leitura colunar dos snapshots do ERP gerados localmente em `./backend/data/snapshots/`. Armazena exclusivamente pastas estruturadas contendo as tabelas extraídas (`ordens.parquet`, `cons.parquet`, `estoque.parquet`, `apoio_compras.parquet`) e arquivo de metadados `_sync_meta.json`. O formato monolítico Pickle (`.pkl`) foi descontinuado.
 
 ## Principais Funções / Métodos
+* `salvar_snapshot_parquet(...)`: Persiste as tabelas em Zstandard (`zstd`) com troca atômica em 2 fases e validação via Polars.
 * `carregar_snapshot(path)`: Efetua leitura direta ultra-rápida e vetorizada via Polars (`pl.read_parquet`) convertendo para Pandas apenas na borda do cálculo.
-* `limpar_arquivos_desnecessarios(snapshot_dir)`: Remove arquivos `.pkl` legados e tabelas Parquet não consumidas pelo motor de cálculo do `Ver_estoque`, reduzindo o consumo de disco em mais de 98%.
-* `_sync_meta.json`: Mantém integridade de hash, tamanho original e data de sincronização com o servidor remoto.
+* `limpar_arquivos_desnecessarios(snapshot_dir)`: Remove arquivos `.pkl` legados e tabelas Parquet não consumidas pelo motor de cálculo do `Ver_estoque`.
+* `_sync_meta.json`: Mantém origem (`extracao_local`), duração da extração, contagem de linhas, tamanhos e data de coleta de cada tabela.
 
 ## Dependências (Grafo)
 **⬅️ Quem chama este módulo (Entrada):**

@@ -170,6 +170,13 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
     if method == "restaurar_configuracao_fabricas_padrao":
         return service.restaurar_configuracao_fabricas_padrao(session_id=session_id)
     if method == "recarregar_dados_estoque":
+        if bool(payload.get("extrair_erp", False)):
+            res = service.disparar_atualizacao_completa(
+                origem="rpc_recarregar",
+                background=bool(payload.get("background", False)),
+            )
+            res["session_id"] = session_id
+            return res
         forcar_oc = payload.get("atualizar_oc", True)
         sincronizar_snapshot = payload.get("sincronizar_snapshot", True)
         service.obter_cons_com_cache(
@@ -182,7 +189,17 @@ def _executar(method: str, payload: Dict[str, Any], session_id: Optional[str] = 
         }
     if method == "sincronizar_snapshots":
         forcar = bool(payload.get("forcar", False))
-        resultado = service.sincronizar_base_snapshots(forcar=forcar)
+        background = bool(payload.get("background", False))
+        resultado = service.sincronizar_base_snapshots(forcar=forcar, background=background)
+        resultado["session_id"] = session_id
+        return resultado
+    if method == "obter_status_atualizacao":
+        resultado = service.obter_status_atualizacao()
+        resultado["session_id"] = session_id
+        return resultado
+    if method == "executar_atualizacao_completa":
+        background = bool(payload.get("background", True))
+        resultado = service.disparar_atualizacao_completa(origem="rpc", background=background)
         resultado["session_id"] = session_id
         return resultado
     if method == "exportar_analise_estoque":
@@ -222,8 +239,18 @@ def snapshots():
 
 
 @router.post("/snapshots/sync")
-def sync_snapshots(forcar: bool = False):
-    return service.sincronizar_base_snapshots(forcar=forcar)
+def sync_snapshots(forcar: bool = False, background: bool = False):
+    return service.sincronizar_base_snapshots(forcar=forcar, background=background)
+
+
+@router.get("/atualizacao/status")
+def status_atualizacao():
+    return service.obter_status_atualizacao()
+
+
+@router.post("/atualizacao/executar")
+def executar_atualizacao(background: bool = True):
+    return service.disparar_atualizacao_completa(origem="api_rest", background=background)
 
 
 @asynccontextmanager
@@ -233,7 +260,12 @@ async def lifespan(_app: FastAPI):
         name="aquecer-cache-inicial",
         daemon=True,
     ).start()
-    yield
+    if settings.AUTO_REFRESH_ENABLED:
+        service.iniciar_atualizacao_automatica()
+    try:
+        yield
+    finally:
+        service.parar_atualizacao_automatica()
 
 
 app = FastAPI(title="Ver Estoque", lifespan=lifespan)
@@ -324,7 +356,15 @@ def main():
     import uvicorn
 
     url_host = "localhost" if settings.HOST in ("0.0.0.0", "::") else settings.HOST
-    print(f"Ver Estoque em http://{url_host}:{settings.PORT}  (snapshots: {settings.SNAPSHOTS_DIR})")
+    auto_info = (
+        f"{int(settings.AUTO_REFRESH_INTERVAL_SECONDS // 60)} min"
+        if settings.AUTO_REFRESH_ENABLED
+        else "desativado"
+    )
+    print(
+        f"Ver Estoque em http://{url_host}:{settings.PORT}  "
+        f"(snapshots: {settings.SNAPSHOTS_DIR} | auto-refresh: {auto_info})"
+    )
     uvicorn.run(app, host=settings.HOST, port=settings.PORT)
 
 

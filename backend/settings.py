@@ -1,7 +1,9 @@
 """Configuração autônoma do módulo ver_estoque (sem dependência de `app`)."""
 
+import json
 import os
 from pathlib import Path
+from typing import List, Tuple
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent
@@ -9,13 +11,25 @@ PROJECT_ROOT = BACKEND_DIR.parent
 DATA_DIR = Path(os.environ.get("VER_ESTOQUE_DATA_DIR", BACKEND_DIR / "data"))
 # Pasta onde os snapshots são armazenados e consumidos.
 SNAPSHOTS_DIR = Path(os.environ.get("VER_ESTOQUE_SNAPSHOTS_DIR", DATA_DIR / "snapshots"))
-# Endereço remoto fornecedor dos snapshots oficiais
-SNAPSHOTS_REMOTE_URL = os.environ.get(
-    "VER_ESTOQUE_SNAPSHOTS_REMOTE_URL", "http://366n:8001/api/snapshots"
-)
-SNAPSHOTS_AUTO_SYNC = os.environ.get(
-    "VER_ESTOQUE_SNAPSHOTS_AUTO_SYNC", "true"
+SNAPSHOT_PADRAO_NOME = os.environ.get("VER_ESTOQUE_SNAPSHOT_NOME", "snapshot_Geral")
+
+INTRANET_BASE_URL = os.environ.get("VER_ESTOQUE_INTRANET_URL", "http://192.168.0.6").rstrip("/")
+TEMPOS_EXTRACAO_FILE = DATA_DIR / "tempos_extracao.json"
+EXTRACAO_MAX_WORKERS = int(os.environ.get("VER_ESTOQUE_EXTRACAO_WORKERS", "12"))
+
+AUTO_REFRESH_ENABLED = os.environ.get(
+    "VER_ESTOQUE_AUTO_REFRESH", "true"
 ).lower() in ("1", "true", "yes")
+AUTO_REFRESH_INTERVAL_SECONDS = int(
+    os.environ.get("VER_ESTOQUE_AUTO_REFRESH_INTERVAL", str(60 * 30))
+)
+AUTO_REFRESH_STARTUP_DELAY_SECONDS = float(
+    os.environ.get("VER_ESTOQUE_AUTO_REFRESH_STARTUP_DELAY", "5")
+)
+AUTO_REFRESH_RUN_ON_STARTUP = os.environ.get(
+    "VER_ESTOQUE_AUTO_REFRESH_ON_STARTUP", "false"
+).lower() in ("1", "true", "yes")
+
 EXPORTS_DIR = DATA_DIR / "exports"
 OC_CACHE_FILE = DATA_DIR / "oc_abertas_cache.pkl"
 OC_CACHE_TTL_SECONDS = int(os.environ.get("VER_ESTOQUE_OC_CACHE_TTL", str(60 * 30)))  # 30 min
@@ -23,8 +37,44 @@ TECIDOS_CUSTOMIZADOS_CACHE_FILE = DATA_DIR / "tecidos_customizados_cache.pkl"
 DIVISAO_FABRICAS_FILE = DATA_DIR / "DIVISAO_FABRICAS.json"
 COMPORTAMENTO_FABRICAS_FILE = DATA_DIR / "COMPORTAMENTO_FABRICAS.json"
 TECIDOS_CUSTOMIZADOS_URL = os.environ.get(
-    "VER_ESTOQUE_TECIDOS_CUSTOMIZADOS_URL", "http://192.168.0.6/pcp/tecidos_customizados3.php"
+    "VER_ESTOQUE_TECIDOS_CUSTOMIZADOS_URL", f"{INTRANET_BASE_URL}/pcp/tecidos_customizados3.php"
 )
+
+FAMILIAS_EXTRACAO: Tuple[str, ...] = (
+    "MMC", "LBO", "REV", "MIN", "FEC", "ACE", "FER", "LAM", "FND", "EPM",
+    "EMB", "DBR", "AVI", "PRF", "COL", "FNC", "VPE", "CST", "MAN", "ABR",
+    "ARM", "CRD", "CSD", "VSN", "FOR", "VRG", "LNH", "FIB", "NEC", "ETI",
+    "PUX", "PEZ", "RDZ", "GIR", "GAS", "MIC", "IDA", "CHI",
+)
+
+LOCAIS_EXTRACAO: frozenset = frozenset({
+    "COLCHOES", "BOX", "ESTOF UL", "CC ACABA01", "ARMARIO UL", "UL ACABA01",
+    "COZINHA", "PES ACABA", "VIDRACARIA", "PORTAS", "LAMINAD UL", "TAMPOS UL",
+    "UL FABRI01", "CORTE", "CADEIRAS", "CC FABRI01", "CORTE LE", "PEZINHO",
+    "CC FABRI03", "PLANEJADOS", "LE FABRI02", "LE FABRI03", "LE FABRI06",
+    "FIBRA", "ALMOFADAS", "CAPAS LE", "METALURGIA", "ALUMINIO", "INOX",
+    "PLASMA", "ATELIE", "ATELIE2", "UL-ALMOX05", "REVENDA", "AT INSUMO",
+    "AT SOFA", "AT MOVEIS", "AT KIT", "AT VIDRO", "KIT", "TAPA FURO",
+    "ACESSORIOS", "COLMEIAS", "C PILOTO", "MOSTRUARIO", "LAMINACAO1",
+    "EMBALAGEM", "OSSOPAINEL", "TAPETES", "LE FABRI01", "PLAN_ESP", "CORTE AT",
+})
+
+
+def obter_locais_extracao() -> List[str]:
+    """Retorna a união ordenada de `LOCAIS_EXTRACAO` com os locais definidos em `DIVISAO_FABRICAS.json`."""
+    locais = set(LOCAIS_EXTRACAO)
+    if DIVISAO_FABRICAS_FILE.exists():
+        try:
+            with open(DIVISAO_FABRICAS_FILE, "r", encoding="utf-8") as f:
+                conteudo = json.load(f)
+            for item in conteudo.get("dados", []) if isinstance(conteudo, dict) else []:
+                if isinstance(item, dict):
+                    loc = str(item.get("Local") or "").strip()
+                    if loc:
+                        locais.add(loc)
+        except Exception as exc:
+            print(f"[settings] Aviso ao ler locais de {DIVISAO_FABRICAS_FILE.name}: {exc}")
+    return sorted(locais)
 
 INTRANET_DEFAULT_USER = os.environ.get("VER_ESTOQUE_INTRANET_USER", "")
 INTRANET_DEFAULT_PASS = os.environ.get("VER_ESTOQUE_INTRANET_PASS", "")

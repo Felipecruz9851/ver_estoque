@@ -2,7 +2,7 @@
 modulo: "service.py"
 tipo: "backend"
 linguagem: "python"
-data_atualizacao: 2026-12-15
+data_atualizacao: 2026-12-18
 tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 ---
 
@@ -12,7 +12,8 @@ tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 
 ## Principais Funções / Métodos
 * `aquecer_cache_inicial()`: Rotina segura executada no `lifespan` do servidor para pré-carregar `obter_cons_com_cache(recarregar=False)` e aquecer `_obter_fila_calculada` na fila padrão.
-* `gerar_dataframe_cons(recarregar, forcar_oc, sincronizar_snapshot)`: Carrega tabelas do snapshot (pedidos, saldos, estoque, ordens, estruturas), dispara sincronização remota e compõe a base unificada de consumo, protegida por `_cons_load_lock` (anti-stampede) e Stale-While-Revalidate (`_agendar_refresh_oc_background()` com `_bg_refresh_lock` quando o cache de OC vence em consultas normais). Valida o arquivo sidecar `_cons_calculado.meta.json` contra `_CONS_CACHE_RULES` (`{"version": 3, "locais_estoque_desconsiderados": ["TERCEIROS"]}`) antes de aceitar `_cons_calculado.parquet` (propagando também `Data Entrega` e `raiz_Data Entrega`), recalculando a base quando ausente ou divergente e persistindo o sidecar após a gravação.
+* `gerar_dataframe_cons(salvar_excel, forcar_oc, sincronizar_snapshot, extrair_erp)`: Carrega tabelas do snapshot local mais recente (disparando `gerar_snapshot_local()` quando `extrair_erp=True` ou quando não há snapshot em disco) e compõe a base unificada de consumo, protegida por `_cons_load_lock` (anti-stampede) e Stale-While-Revalidate (`_agendar_refresh_oc_background()` com `_bg_refresh_lock` quando o cache de OC vence em consultas normais). Valida o arquivo sidecar `_cons_calculado.meta.json` contra `_CONS_CACHE_RULES` (`{"version": 3, "locais_estoque_desconsiderados": ["TERCEIROS"]}`) antes de aceitar `_cons_calculado.parquet` (propagando também `Data Entrega` e `raiz_Data Entrega`), recalculando a base quando ausente ou divergente e persistindo o sidecar após a gravação.
+* `executar_atualizacao_completa(forcar_oc, aquecer_fila, usuario, senha, origem)` / `obter_atualizador()` / `iniciar_atualizacao_automatica()` / `parar_atualizacao_automatica()` / `obter_status_atualizacao()` / `disparar_atualizacao_completa(...)` / `sincronizar_base_snapshots(...)`: Orquestram a extração local do ERP (`gerar_snapshot_local()` fora de `_cons_load_lock`), a troca atômica de caches em memória, a atualização de OCs abertas e Tecidos CST, a invalidação de sessões e o pré-aquecimento da fila padrão a cada 30 minutos via `[[Atualizacao_Automatica_30min]]`.
 * `_construir_mapas_enriquecimento(df_dfs, df_consumo, forcar_oc)`: Indexa dados de estoque e ordens de produção (datas de abertura/entrega, `data_abertura_sort`, saldo da OP, fábrica) priorizando OPs no ano `2030`, identifica em `apoio_compras` itens com `OC > 0` para fallback em `/sup/vidrosoc.php` quando `forcar_oc=True`, e indexa OCs da Intranet (`/sup/oc_atrasadas-lgx.php`), preservando os caches `.pkl` locais em caso de falha. No tratamento do `estoque`, mantém `df_est_clean` completo para extrair metadados do item (`baixa_map`, `local_prod_map`, `fabrica_item_map`, `desc_item_map`) e aplica `filtrar_estoque_valido(df_est_clean)` exclusivamente sobre `df_est_saldo` ao calcular `estoque_map` (excluindo saldos de locais como `TERCEIROS`).
 * `obter_info_carregamento()` / `gerar_dataframe_cons()` / `obter_cons_com_cache()`: Exponibilizam `data_carga`, `data_carregamento`, `data_oc` e `snapshot`, além de disparar auto-sync das OCs em background (SWR) ou síncrono quando `recarregar=True`/`forcar_oc=True`.
 * `_calcular_saldos_ops_abertura_d1(comp_item, data_corte_iso)`: Soma o saldo das OPs abertas do componente (`Tipo == 'P'`) segmentado pelo corte `hoje + 1` (`op_saldo_ate_d1` para abertura `<= hoje+1` exceto ano `2030`, e `op_saldo_apos_d1` para abertura `> hoje+1` ou ano `2030`, pois OPs em `2030` são prioritárias no consumo porém ainda não entraram em produção por pendência de componentes).
@@ -46,6 +47,7 @@ tags: [codigo, backend, python, service, orquestrador, regras-negocio]
 * [[Calculo_Dias_Uteis_Feriados]]
 * [[Scraper_Intranet_PCP]]
 * [[Gerenciador_Snapshots]]
+* [[Atualizacao_Automatica_30min]]
 * [[Gerenciamento_Sessao_Memoria]]
 * [[Configuracao_Settings]]
 * [[Manutencao_Ordens_Componentes]]

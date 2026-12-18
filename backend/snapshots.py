@@ -1,31 +1,23 @@
 """
 Módulo de snapshots do projeto Ver Estoque.
 
-Suporta leitura e sincronização automática/sob demanda de arquivos Parquet
-a partir das pastas de snapshot disponibilizadas no endpoint remoto:
-  http://366n:8001/api/snapshots
+Gerencia armazenamento local, geração autônoma (via extração direta do ERP PCP)
+e leitura colunar de snapshots Parquet em `settings.SNAPSHOTS_DIR`.
 
-Consome diretamente apenas as tabelas essenciais para a ferramenta:
+Tabelas mantidas em cada diretório `snapshot_*/`:
   - `ordens.parquet`
   - `cons.parquet`
   - `estoque.parquet`
-  - `_sync_meta.json` (metadados de versão e integridade)
-
-Não consome nem descompacta arquivos monolíticos `.pkl`, reduzindo drasticamente
-o tráfego de rede (de centenas de MB para ~2.5 MB) e acelerando o tempo de carga.
+  - `apoio_compras.parquet`
+  - `_sync_meta.json` (metadados de versão, origem e integridade)
 """
 
 from datetime import datetime
-from email.utils import parsedate_to_datetime
 import json
 import os
 from pathlib import Path
-import shutil
 import time
 from typing import Any, Dict, List, Optional, Tuple
-import urllib.error
-import urllib.parse
-import urllib.request
 
 import pandas as pd
 import polars as pl
@@ -36,24 +28,34 @@ else:
     import settings
 
 TABELAS_NECESSARIAS: Tuple[str, ...] = ("ordens", "cons", "estoque")
-TABELAS_SINCRONIZAR: Tuple[str, ...] = ("ordens", "cons", "estoque", "apoio_compras")
-ARQUIVOS_SINCRONIZAR: Tuple[str, ...] = tuple(f"{t}.parquet" for t in TABELAS_SINCRONIZAR) + ("_sync_meta.json",)
+TABELAS_SNAPSHOT: Tuple[str, ...] = ("ordens", "cons", "estoque", "apoio_compras")
+TABELAS_SINCRONIZAR: Tuple[str, ...] = TABELAS_SNAPSHOT
+ARQUIVOS_PERMITIDOS: Tuple[str, ...] = tuple(f"{t}.parquet" for t in TABELAS_SNAPSHOT) + ("_sync_meta.json",)
+ARQUIVOS_SINCRONIZAR: Tuple[str, ...] = ARQUIVOS_PERMITIDOS
 
 
 def _mtime(p: Path) -> float:
     """Retorna o timestamp da modificação mais recente entre os arquivos Parquet coletados de uma pasta ou arquivo."""
     if p.is_dir():
-        # Filtra estritamente as tabelas coletadas do snapshot (ignora caches internos iniciados por '_')
         arquivos = [f.stat().st_mtime for f in p.glob("*.parquet") if not f.name.startswith("_")]
         return max(arquivos) if arquivos else p.stat().st_mtime
     return p.stat().st_mtime
 
 
+def _normalizar_nome_snapshot(nome: Optional[str]) -> str:
+    bruto = str(nome or settings.SNAPSHOT_PADRAO_NOME or "snapshot_Geral").strip()
+    if not bruto:
+        bruto = "snapshot_Geral"
+    if not bruto.startswith("snapshot_"):
+        bruto = f"snapshot_{bruto}"
+    return bruto
+
+
 def limpar_arquivos_desnecessarios(snapshot_dir: Optional[Path] = None) -> List[str]:
     """
-    Remove arquivos .pkl legados e tabelas .parquet não consumidas pelo Ver Estoque
-    (mantendo estritamente ordens.parquet, cons.parquet, estoque.parquet e _sync_meta.json).
-    Libera espaço em disco eliminando centenas de MBs desnecessários.
+    Remove arquivos `.pkl` legados e tabelas `.parquet` não consumidas pelo Ver Estoque
+    (mantendo estritamente `ordens.parquet`, `cons.parquet`, `estoque.parquet`,
+    `apoio_compras.parquet`, `_sync_meta.json` e caches internos `_cons_*`).
     """
     base_dir = snapshot_dir or settings.SNAPSHOTS_DIR
     removidos: List[str] = []
@@ -61,7 +63,6 @@ def limpar_arquivos_desnecessarios(snapshot_dir: Optional[Path] = None) -> List[
     if not base_dir.exists():
         return removidos
 
-    # 1. Remove qualquer .pkl da raiz do diretório de snapshots
     for f in base_dir.glob("*.pkl"):
         try:
             f.unlink()
@@ -70,12 +71,11 @@ def limpar_arquivos_desnecessarios(snapshot_dir: Optional[Path] = None) -> List[
         except Exception as e:
             print(f"[LIMPEZA] Aviso ao remover {f.name}: {e}")
 
-    # 2. Em cada pasta snapshot_*, remove tabelas e arquivos não utilizados
     for pasta in base_dir.glob("snapshot_*"):
         if not pasta.is_dir():
             continue
         for arq in list(pasta.iterdir()):
-            if arq.is_file() and arq.name not in ARQUIVOS_SINCRONIZAR and not arq.name.startswith("_cons_"):
+            if arq.is_file() and arq.name not in ARQUIVOS_PERMITIDOS and not arq.name.startswith("_cons_"):
                 try:
                     arq.unlink()
                     removidos.append(f"{pasta.name}/{arq.name}")
@@ -86,243 +86,175 @@ def limpar_arquivos_desnecessarios(snapshot_dir: Optional[Path] = None) -> List[
     return removidos
 
 
-def _abrir_requisicao_arquivo(remote_url: str, pasta: str, nome_arquivo: str, timeout_sec: int = 20):
-    """
-    Abre a requisição para um arquivo remoto testando rotas RESTful compatíveis:
-    1. POSIX standard: `/api/snapshots/{pasta}/{nome_arquivo}`
-    2. Fallback Windows: `/api/snapshots/{pasta}%5C{nome_arquivo}` (para Starlette sem :path)
-    """
-    caminho_win = f"{pasta}\\{nome_arquivo}"
-    url_posix = f"{remote_url}/{urllib.parse.quote(pasta)}/{urllib.parse.quote(nome_arquivo)}"
-    url_win = f"{remote_url}/{urllib.parse.quote(caminho_win)}"
-
-    erros = []
-    for u in (url_posix, url_win):
-        try:
-            req = urllib.request.Request(
-                u,
-                headers={"User-Agent": "VerEstoque/1.0 (+http://localhost)", "Accept": "*/*"},
-            )
-            resp = urllib.request.urlopen(req, timeout=timeout_sec)
-            return resp, u
-        except urllib.error.HTTPError as e:
-            erros.append(f"{u} -> {e.code}")
-            if e.code == 404 and u != url_win:
-                continue
-            raise
-        except Exception as e:
-            erros.append(f"{u} -> {e}")
-            if u != url_win:
-                continue
-            raise
-
-    raise FileNotFoundError(f"Arquivo '{pasta}/{nome_arquivo}' não acessível nas rotas tentadas: {erros}")
-
-
-def sincronizar_snapshots_remotos(
-    url: Optional[str] = None,
-    forcar: bool = False,
-    timeout_sec: int = 20,
+def salvar_snapshot_parquet(
+    dfs: Dict[str, Any],
+    nome_snapshot: Optional[str] = None,
+    snapshot_dir: Optional[Path] = None,
+    duracao_extracao_seg: Optional[float] = None,
+    origem: str = "extracao_local",
     limpar_desnecessarios: bool = True,
-    **kwargs: Any,
+) -> Tuple[Path, Dict[str, Any]]:
+    """
+    Persiste as tabelas do snapshot em formato Parquet (compressão Zstandard) com escrita atômica em 2 fases:
+      1. Grava e valida todas as tabelas em `_{tabela}.parquet.tmp`.
+      2. Substitui os arquivos finais atomicamente e atualiza `_sync_meta.json`.
+    Em qualquer erro na fase 1, remove os `.tmp` e preserva o snapshot anterior intacto.
+    """
+    if not dfs:
+        raise ValueError("Dicionário 'dfs' vazio para persistência de snapshot.")
+
+    for t_obrig in TABELAS_NECESSARIAS:
+        df_t = dfs.get(t_obrig)
+        if df_t is None or len(df_t) == 0:
+            raise ValueError(f"Tabela obrigatória '{t_obrig}' ausente ou vazia no snapshot.")
+
+    if "apoio_compras" in dfs and dfs["apoio_compras"] is not None and len(dfs["apoio_compras"]) == 0:
+        raise ValueError("Tabela 'apoio_compras' está vazia no snapshot.")
+
+    base_dir = Path(snapshot_dir) if snapshot_dir is not None else settings.SNAPSHOTS_DIR
+    base_dir.mkdir(parents=True, exist_ok=True)
+    pasta_nome = _normalizar_nome_snapshot(nome_snapshot)
+    dest_dir = base_dir / pasta_nome
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    # Fase 1: Grava e valida arquivos temporários sem tocar os arquivos finais
+    preparados: List[Tuple[str, Path, Path, int]] = []
+    try:
+        for tabela in TABELAS_SNAPSHOT:
+            valor = dfs.get(tabela)
+            if valor is None:
+                continue
+
+            dest_path = dest_dir / f"{tabela}.parquet"
+            tmp_path = dest_dir / f"_{tabela}.parquet.tmp"
+
+            if isinstance(valor, pl.DataFrame):
+                pl_df = valor
+            elif isinstance(valor, pd.DataFrame):
+                pl_df = pl.from_pandas(valor.fillna("").astype(str))
+            else:
+                continue
+
+            pl_df.write_parquet(tmp_path, compression="zstd")
+            _ = pl.read_parquet(tmp_path, n_rows=1)
+            preparados.append((tabela, tmp_path, dest_path, len(pl_df)))
+    except Exception:
+        for _, tmp_path, _, _ in preparados:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
+        for tmp_orphan in dest_dir.glob("_*.parquet.tmp"):
+            try:
+                tmp_orphan.unlink()
+            except OSError:
+                pass
+        raise
+
+    # Fase 2: Swap atômico e metadados
+    tabelas_gravadas = set()
+    tabelas_meta: Dict[str, Any] = {}
+    mtimes: List[float] = []
+
+    for tabela, tmp_path, dest_path, total_linhas in preparados:
+        os.replace(tmp_path, dest_path)
+        tabelas_gravadas.add(tabela)
+        st = dest_path.stat()
+        mtimes.append(st.st_mtime)
+        tabelas_meta[f"{tabela}.parquet"] = {
+            "tamanho": st.st_size,
+            "linhas": total_linhas,
+            "mtime": st.st_mtime,
+            "data": datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
+        }
+
+    # Remove arquivos .parquet órfãos (exceto caches internos '_')
+    for p_existente in dest_dir.glob("*.parquet"):
+        if not p_existente.name.startswith("_") and p_existente.stem not in tabelas_gravadas:
+            try:
+                p_existente.unlink()
+            except OSError:
+                pass
+
+    agora_ts = time.time()
+    ts_max = max(mtimes) if mtimes else agora_ts
+    dt_str = datetime.fromtimestamp(ts_max).strftime("%d/%m/%Y %H:%M:%S")
+    meta_content: Dict[str, Any] = {
+        "snapshot_nome": pasta_nome,
+        "origem": origem,
+        "data_snapshot": dt_str,
+        "timestamp_snapshot": ts_max,
+        "data_coleta": datetime.fromtimestamp(agora_ts).strftime("%d/%m/%Y %H:%M:%S"),
+        "timestamp_coleta": agora_ts,
+        "pkl_mtime": ts_max,
+        "mtime": ts_max,
+        "tabelas": tabelas_meta,
+    }
+    if duracao_extracao_seg is not None:
+        meta_content["duracao_extracao_seg"] = round(float(duracao_extracao_seg), 2)
+
+    meta_file = dest_dir / "_sync_meta.json"
+    meta_tmp = dest_dir / "_sync_meta.json.tmp"
+    with open(meta_tmp, "w", encoding="utf-8") as f_meta:
+        json.dump(meta_content, f_meta, indent=2, ensure_ascii=False)
+    os.replace(meta_tmp, meta_file)
+
+    if limpar_desnecessarios:
+        limpar_arquivos_desnecessarios(base_dir)
+
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Snapshot '{pasta_nome}' salvo localmente em {dest_dir} "
+        f"({len(preparados)} tabelas)."
+    )
+    return dest_dir, meta_content
+
+
+def gerar_snapshot_local(
+    usuario: Optional[str] = None,
+    senha: Optional[str] = None,
+    nome_snapshot: Optional[str] = None,
+    max_workers: Optional[int] = None,
+    limpar_desnecessarios: bool = True,
 ) -> Dict[str, Any]:
     """
-    Consome os snapshots disponibilizados no endpoint remoto (ex: http://366n:8001/api/snapshots).
-    Localiza as pastas de snapshot disponíveis e sincroniza exclusivamente os arquivos .parquet
-    essenciais ('ordens', 'cons', 'estoque') e metadados '_sync_meta.json'.
-
-    Compara cabeçalhos HTTP (Last-Modified, Content-Length) com os arquivos locais.
-    Baixa somente arquivos novos ou modificados de forma atômica e segura.
-    Não baixa nem utiliza arquivos monolíticos .pkl.
+    Executa a extração direta no ERP PCP e persiste atomicamente o snapshot Parquet local.
     """
-    remote_url = (url or settings.SNAPSHOTS_REMOTE_URL).strip().rstrip("/")
-    resultado: Dict[str, Any] = {
-        "sucesso": False,
-        "url": remote_url,
-        "pastas_remotas": [],
-        "total_pastas": 0,
-        "baixados": [],
-        "ja_atualizados": [],
-        "removidos": [],
-        "erros": [],
-        "mensagem": "",
+    if __package__:
+        from . import extrator
+    else:
+        import extrator
+
+    dfs, duracao = extrator.extrair_dados_erp(
+        usuario=usuario,
+        senha=senha,
+        max_workers=max_workers,
+    )
+    dest_dir, meta = salvar_snapshot_parquet(
+        dfs=dfs,
+        nome_snapshot=nome_snapshot,
+        snapshot_dir=settings.SNAPSHOTS_DIR,
+        duracao_extracao_seg=duracao,
+        origem="extracao_local",
+        limpar_desnecessarios=False,
+    )
+    removidos = limpar_arquivos_desnecessarios(settings.SNAPSHOTS_DIR) if limpar_desnecessarios else []
+
+    return {
+        "sucesso": True,
+        "origem": "extracao_local",
+        "snapshot_nome": dest_dir.name,
+        "caminho": str(dest_dir),
+        "data_snapshot": meta["data_snapshot"],
+        "timestamp_snapshot": meta["timestamp_snapshot"],
+        "duracao_extracao_seg": round(float(duracao), 2),
+        "tabelas": meta["tabelas"],
+        "removidos": removidos,
+        "mensagem": (
+            f"Snapshot '{dest_dir.name}' gerado localmente em {duracao:.2f}s "
+            f"({len(meta['tabelas'])} tabelas)."
+        ),
     }
-
-    try:
-        req_lista = urllib.request.Request(
-            remote_url,
-            headers={"User-Agent": "VerEstoque/1.0 (+http://localhost)", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req_lista, timeout=timeout_sec) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-
-        arquivos_remotos = data.get("arquivos", [])
-        if not isinstance(arquivos_remotos, list):
-            resultado["mensagem"] = f"Resposta inesperada do endpoint: {data}"
-            return resultado
-
-        # Seleciona pastas de snapshots (prefixo 'snapshot_' e sem extensões de arquivos avulsos)
-        pastas_candidatas = [
-            arq
-            for arq in arquivos_remotos
-            if isinstance(arq, str)
-            and arq.startswith("snapshot_")
-            and not arq.lower().endswith((".pkl", ".tmp", ".txt", ".json", ".bak"))
-        ]
-        resultado["pastas_remotas"] = pastas_candidatas
-        resultado["total_pastas"] = len(pastas_candidatas)
-
-        for pasta_nome in pastas_candidatas:
-            local_pasta = settings.SNAPSHOTS_DIR / pasta_nome
-            local_pasta.mkdir(parents=True, exist_ok=True)
-            tabelas_meta: Dict[str, Any] = {}
-            mtimes_remotos: List[float] = []
-
-            for nome_arquivo in ARQUIVOS_SINCRONIZAR:
-                if nome_arquivo.startswith("_"):
-                    continue
-                local_path = local_pasta / nome_arquivo
-                eh_obrigatorio = nome_arquivo.replace(".parquet", "") in TABELAS_NECESSARIAS
-
-                try:
-                    res_file, file_url = _abrir_requisicao_arquivo(
-                        remote_url=remote_url,
-                        pasta=pasta_nome,
-                        nome_arquivo=nome_arquivo,
-                        timeout_sec=timeout_sec,
-                    )
-                    with res_file as res:
-                        headers = dict(res.headers)
-                        raw_len = headers.get("content-length")
-                        remote_size = int(raw_len) if raw_len and raw_len.isdigit() else None
-                        raw_lm = headers.get("last-modified")
-                        remote_dt = parsedate_to_datetime(raw_lm) if raw_lm else None
-                        remote_mtime = remote_dt.timestamp() if remote_dt else None
-
-                        if remote_mtime is not None:
-                            mtimes_remotos.append(remote_mtime)
-                            tabelas_meta[nome_arquivo] = {
-                                "tamanho": remote_size,
-                                "mtime": remote_mtime,
-                                "data": datetime.fromtimestamp(remote_mtime).strftime("%d/%m/%Y %H:%M:%S"),
-                            }
-
-                        precisa_baixar = False
-                        if not local_path.exists() or forcar:
-                            precisa_baixar = True
-                        else:
-                            local_size = local_path.stat().st_size
-                            local_mtime = local_path.stat().st_mtime
-                            if remote_size is not None and local_size != remote_size:
-                                precisa_baixar = True
-                            elif remote_mtime is not None and abs(remote_mtime - local_mtime) > 2.0:
-                                precisa_baixar = True
-
-                        if not precisa_baixar:
-                            resultado["ja_atualizados"].append(f"{pasta_nome}/{nome_arquivo}")
-                            if remote_mtime is None and local_path.exists():
-                                loc_mtime = local_path.stat().st_mtime
-                                mtimes_remotos.append(loc_mtime)
-                                tabelas_meta[nome_arquivo] = {
-                                    "tamanho": local_path.stat().st_size,
-                                    "mtime": loc_mtime,
-                                    "data": datetime.fromtimestamp(loc_mtime).strftime("%d/%m/%Y %H:%M:%S"),
-                                }
-                            continue
-
-                        # Download atômico com verificação de integridade
-                        temp_path = local_path.with_name(f"_{nome_arquivo}.tmp")
-                        print(
-                            f"[{datetime.now().strftime('%H:%M:%S')}] Baixando '{pasta_nome}/{nome_arquivo}' "
-                            f"({(remote_size or 0) / 1024:.1f} KB)..."
-                        )
-                        with open(temp_path, "wb") as f_out:
-                            shutil.copyfileobj(res, f_out, length=1024 * 512)
-
-                        # Validação de integridade para arquivos Parquet
-                        if nome_arquivo.endswith(".parquet"):
-                            try:
-                                _ = pl.read_parquet(temp_path, n_rows=1)
-                            except Exception as e_pqt:
-                                if temp_path.exists():
-                                    temp_path.unlink()
-                                raise ValueError(f"Arquivo Parquet baixado corrompido: {e_pqt}")
-
-                        if temp_path.exists():
-                            temp_path.replace(local_path)
-                            if remote_mtime is not None:
-                                os.utime(local_path, (remote_mtime, remote_mtime))
-
-                            resultado["baixados"].append(f"{pasta_nome}/{nome_arquivo}")
-                            print(
-                                f"[{datetime.now().strftime('%H:%M:%S')}] Tabela '{pasta_nome}/{nome_arquivo}' "
-                                "sincronizada com sucesso."
-                            )
-
-                except urllib.error.HTTPError as e_http:
-                    if e_http.code == 404:
-                        if eh_obrigatorio:
-                            resultado["erros"].append(
-                                {"arquivo": f"{pasta_nome}/{nome_arquivo}", "erro": "Tabela obrigatória ausente (404)"}
-                            )
-                        # Se não for obrigatório (ex: metadados opcionais), ignora silenciosamente
-                    else:
-                        resultado["erros"].append({"arquivo": f"{pasta_nome}/{nome_arquivo}", "erro": str(e_http)})
-                except Exception as e_file:
-                    resultado["erros"].append({"arquivo": f"{pasta_nome}/{nome_arquivo}", "erro": str(e_file)})
-                    print(f"[SNAPSHOT SYNC] Erro ao sincronizar '{pasta_nome}/{nome_arquivo}': {e_file}")
-
-            # Grava/atualiza metadados consolidados da coleta em _sync_meta.json
-            if not mtimes_remotos:
-                mtimes_remotos = [f.stat().st_mtime for f in local_pasta.glob("*.parquet") if not f.name.startswith("_")]
-            if mtimes_remotos:
-                ts_max = max(mtimes_remotos)
-                dt_max_str = datetime.fromtimestamp(ts_max).strftime("%d/%m/%Y %H:%M:%S")
-                meta_content = {
-                    "snapshot_nome": pasta_nome,
-                    "data_snapshot": dt_max_str,
-                    "timestamp_snapshot": ts_max,
-                    "data_coleta": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-                    "timestamp_coleta": time.time(),
-                    "pkl_mtime": ts_max,
-                    "mtime": ts_max,
-                    "tabelas": tabelas_meta,
-                }
-                meta_file = local_pasta / "_sync_meta.json"
-                try:
-                    with open(meta_file, "w", encoding="utf-8") as f_meta:
-                        json.dump(meta_content, f_meta, indent=2, ensure_ascii=False)
-                    print(f"[{datetime.now().strftime('%H:%M:%S')}] Metadados do snapshot '{pasta_nome}' atualizados: {dt_max_str}")
-                except Exception as e_meta:
-                    print(f"[SNAPSHOT] Aviso ao gravar metadados em '{meta_file}': {e_meta}")
-
-        # Limpeza de arquivos desnecessários se requisitado
-        if limpar_desnecessarios:
-            resultado["removidos"] = limpar_arquivos_desnecessarios(settings.SNAPSHOTS_DIR)
-
-        resultado["sucesso"] = True
-        resultado["mensagem"] = (
-            f"Sincronização Parquet concluída: {len(resultado['baixados'])} baixado(s), "
-            f"{len(resultado['ja_atualizados'])} já atualizado(s), "
-            f"{len(resultado['removidos'])} arquivo(s) desnecessário(s) removido(s), "
-            f"{len(resultado['erros'])} erro(s)."
-        )
-
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ConnectionError) as e_net:
-        resultado["sucesso"] = False
-        resultado["erro"] = str(e_net)
-        resultado["mensagem"] = (
-            f"Servidor remoto ({remote_url}) inacessível no momento ({e_net}). "
-            "Mantendo e utilizando snapshots locais existentes."
-        )
-        print(f"[SNAPSHOT SYNC] {resultado['mensagem']}")
-    except Exception as e_geral:
-        resultado["sucesso"] = False
-        resultado["erro"] = str(e_geral)
-        resultado["mensagem"] = f"Falha na sincronização remota: {e_geral}"
-        print(f"[SNAPSHOT SYNC] {resultado['mensagem']}")
-
-    return resultado
 
 
 def listar_snapshots(deduplicar: bool = True) -> List[Path]:
@@ -343,18 +275,27 @@ def listar_snapshots(deduplicar: bool = True) -> List[Path]:
     return sorted(cands, key=_mtime, reverse=True)
 
 
-def localizar_snapshot(nome: Optional[str] = None, tentar_sync: bool = True) -> Path:
-    """Localiza o diretório de snapshot a ser utilizado. Se nenhum existir, tenta sincronizar da API remota."""
+def localizar_snapshot(
+    nome: Optional[str] = None,
+    tentar_gerar: bool = True,
+    tentar_sync: Optional[bool] = None,
+) -> Path:
+    """
+    Localiza o diretório de snapshot a ser utilizado.
+    Se nenhum existir localmente e `tentar_gerar=True`, gera o snapshot localmente a partir do ERP PCP.
+    (`tentar_sync` é aceito como alias retrocompatível de `tentar_gerar`.)
+    """
+    deve_gerar = tentar_gerar if tentar_sync is None else bool(tentar_sync)
     cands = listar_snapshots()
-    if not cands and tentar_sync:
-        print("[SNAPSHOT] Nenhum snapshot Parquet local encontrado. Tentando sincronizar com servidor remoto...")
-        sincronizar_snapshots_remotos()
+    if not cands and deve_gerar:
+        print("[SNAPSHOT] Nenhum snapshot Parquet local encontrado. Executando extração local do ERP...")
+        gerar_snapshot_local()
         cands = listar_snapshots()
 
     if not cands:
         raise FileNotFoundError(
             f"Nenhum snapshot Parquet válido encontrado em {settings.SNAPSHOTS_DIR}. "
-            "Verifique a conectividade com http://366n:8001/api/snapshots."
+            "Execute a extração local do ERP para gerar o snapshot inicial."
         )
 
     if nome:
@@ -387,13 +328,11 @@ def obter_metadados_snapshot(path: Optional[Path] = None) -> Dict[str, Any]:
             print(f"[SNAPSHOT] Aviso ao ler '{meta_file.name}': {e}")
             meta = {}
 
-    # Timestamp dos arquivos Parquet oficiais coletados no disco (exclui caches internos '_')
     mtime_arquivos = _mtime(path)
 
     data_str = meta.get("data_snapshot") or meta.get("data_hora") or meta.get("data_atualizacao")
     ts_snapshot = meta.get("timestamp_snapshot") or meta.get("mtime")
 
-    # Se o _sync_meta.json não possuir data_snapshot explícita ou estiver com timestamp defasado em relação aos parquets coletados
     if mtime_arquivos > 0 and (not data_str or not ts_snapshot or mtime_arquivos > (float(ts_snapshot) + 10.0)):
         ts_snapshot = mtime_arquivos
         data_str = datetime.fromtimestamp(ts_snapshot).strftime("%d/%m/%Y %H:%M:%S")
@@ -418,6 +357,7 @@ def obter_metadados_snapshot(path: Optional[Path] = None) -> Dict[str, Any]:
 
     return {
         "snapshot_nome": meta.get("snapshot_nome", path.name),
+        "origem": meta.get("origem", "extracao_local"),
         "data_snapshot": data_str,
         "timestamp_snapshot": ts_snapshot or mtime_arquivos,
         "data_coleta": meta.get("data_coleta") or data_str,
@@ -434,7 +374,7 @@ def data_snapshot(path: Optional[Path] = None) -> str:
 def carregar_snapshot(path: Optional[Path] = None) -> Tuple[Dict[str, pd.DataFrame], Path]:
     """
     Carrega as tabelas essenciais do snapshot como dicionário de DataFrames Pandas
-    lidos diretamente de arquivos Parquet via Polars. Retorna (dfs, caminho_usado).
+    lidos diretamente de arquivos Parquet via Polars. Retorna `(dfs, caminho_usado)`.
     """
     path = path or localizar_snapshot()
     if not path.is_dir():
@@ -447,7 +387,6 @@ def carregar_snapshot(path: Optional[Path] = None) -> Tuple[Dict[str, pd.DataFra
             raise FileNotFoundError(f"Snapshot '{path.name}' incompleto: tabela '{t}.parquet' não encontrada.")
         dfs[t] = pl.read_parquet(pqt_file).to_pandas()
 
-    # Tabelas adicionais sincronizadas disponíveis no snapshot (ex: apoio_compras)
     for pqt_file in path.glob("*.parquet"):
         stem = pqt_file.stem
         if stem not in dfs and not stem.startswith("_"):

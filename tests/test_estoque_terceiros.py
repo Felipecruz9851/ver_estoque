@@ -198,7 +198,6 @@ def test_cache_cons_invalida_quando_meta_ausente_ou_desatualizada(tmp_path, monk
     ):
         monkeypatch.setattr(service, attr, getattr(service, attr))
 
-    monkeypatch.setattr(settings, "SNAPSHOTS_AUTO_SYNC", False)
     monkeypatch.setattr(service, "carregar_snapshot", lambda: (dfs_fake, snap_dir))
     monkeypatch.setattr(service, "data_snapshot", lambda p: "26/11/2026 12:00:00")
     monkeypatch.setattr(scraper, "cache_oc_expirado", lambda *a, **kw: False)

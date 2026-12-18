@@ -1,56 +1,106 @@
 """
-Teste de integração e regressão para o novo mecanismo nativo de snapshots Parquet.
+Teste de integração e regressão para o mecanismo nativo de snapshots Parquet locais.
 Valida:
-1. Sincronização remota granular a partir de http://366n:8001/api/snapshots.
-2. Limpeza automática de arquivos .pkl e tabelas não utilizadas.
-3. Leitura e integridade das tabelas via Polars.
+1. Persistência atômica de snapshots Parquet e limpeza de arquivos .pkl/órfãos.
+2. Preservação do snapshot existente em caso de falha na gravação/validação.
+3. Leitura e integridade das tabelas via Polars sobre o snapshot local.
 4. Funcionamento de calc_data(dfs) do motor de regras de negócio.
 """
 
+import json
 import sys
+import tempfile
 from pathlib import Path
+
+import pandas as pd
+import polars as pl
+import pytest
 
 # Adiciona backend ao sys.path
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR / "backend"))
 
 from snapshots import (
-    sincronizar_snapshots_remotos,
-    listar_snapshots,
+    TABELAS_NECESSARIAS,
     carregar_snapshot,
     data_snapshot,
     limpar_arquivos_desnecessarios,
-    TABELAS_NECESSARIAS,
-    ARQUIVOS_SINCRONIZAR,
+    listar_snapshots,
+    salvar_snapshot_parquet,
 )
-import settings
 from calculo import calc_data
 
 
-def test_sincronizacao_e_limpeza():
-    print("=== 1. Testando Sincronização Remota Parquet e Limpeza ===")
-    res = sincronizar_snapshots_remotos(forcar=False, limpar_desnecessarios=True)
-    print("Resultado da Sincronização:", res)
+def test_salvamento_atomico_e_limpeza(tmp_path):
+    print("=== 1. Testando Salvamento Atômico Parquet e Limpeza ===")
+    legado_pkl = tmp_path / "snapshot_Geral.pkl"
+    legado_pkl.write_bytes(b"pkl-legado")
 
-    assert res["sucesso"] is True, f"Falha na sincronização: {res.get('erro')}"
-    print(f"Pastas remotas encontradas: {res['pastas_remotas']}")
-    print(f"Arquivos baixados: {len(res['baixados'])}")
-    print(f"Arquivos já atualizados: {len(res['ja_atualizados'])}")
-    print(f"Arquivos desnecessários removidos: {len(res['removidos'])}")
+    pasta_snap = tmp_path / "snapshot_Geral"
+    pasta_snap.mkdir(parents=True, exist_ok=True)
+    (pasta_snap / "conf.parquet").write_bytes(b"orfao")
+    (pasta_snap / "tabela_extra.tmp").write_bytes(b"tmp")
 
-    # Verifica se existem arquivos .pkl na pasta de snapshots
-    pkls_restantes = list(settings.SNAPSHOTS_DIR.glob("*.pkl")) + list(settings.SNAPSHOTS_DIR.glob("*/*.pkl"))
-    assert len(pkls_restantes) == 0, f"Ainda restam arquivos .pkl: {pkls_restantes}"
-    print("Sucesso: Nenhum arquivo .pkl remanescente no diretório de snapshots.")
+    dfs_fake = {
+        "ordens": pl.DataFrame({"Ordem": ["100"], "Item": ["1ITEM"], "Saldo": ["2"]}),
+        "cons": pl.DataFrame({"OP": ["100"], "Item": ["3COMP"], "Consumo": ["4"], "Tipo": ["C"]}),
+        "estoque": pd.DataFrame({"Item": ["3COMP"], "Local - Sit": ["ALMOX - L"], "Qtde.": ["10"]}),
+        "apoio_compras": pl.DataFrame({"Item": ["3COMP"], "Baixa": ["S"], "Família": ["FNC"]}),
+    }
+
+    dest_dir, meta = salvar_snapshot_parquet(
+        dfs=dfs_fake,
+        nome_snapshot="snapshot_Geral",
+        snapshot_dir=tmp_path,
+        duracao_extracao_seg=1.25,
+        limpar_desnecessarios=True,
+    )
+
+    assert dest_dir == pasta_snap
+    assert meta["origem"] == "extracao_local"
+    assert (pasta_snap / "_sync_meta.json").exists()
+    for t in ("ordens", "cons", "estoque", "apoio_compras"):
+        assert (pasta_snap / f"{t}.parquet").exists()
+
+    assert not legado_pkl.exists(), "Arquivo .pkl legado deveria ter sido removido."
+    assert not (pasta_snap / "conf.parquet").exists(), "Tabela órfã deveria ter sido removida."
+    assert not (pasta_snap / "tabela_extra.tmp").exists(), "Arquivo temporário deveria ter sido removido."
+
+    meta_lido = json.loads((pasta_snap / "_sync_meta.json").read_text(encoding="utf-8"))
+    assert meta_lido["duracao_extracao_seg"] == 1.25
 
 
-def test_validacao_cache():
-    print("\n=== 2. Testando Verificação de Cache (Idempotência) ===")
-    res = sincronizar_snapshots_remotos(forcar=False, limpar_desnecessarios=False)
-    assert res["sucesso"] is True
-    assert len(res["baixados"]) == 0, f"Esperava 0 downloads na segunda chamada, mas baixou: {res['baixados']}"
-    assert len(res["ja_atualizados"]) > 0, "Deveria ter identificado arquivos já atualizados."
-    print(f"Sucesso: Cache validado com {len(res['ja_atualizados'])} arquivos mantidos sem novo download.")
+def test_preserva_snapshot_em_falha(tmp_path):
+    print("\n=== 2. Testando Preservação do Snapshot em Caso de Erro ===")
+    dfs_valido = {
+        "ordens": pl.DataFrame({"Ordem": ["101"], "Item": ["1ITEM"], "Saldo": ["5"]}),
+        "cons": pl.DataFrame({"OP": ["101"], "Item": ["3COMP"], "Consumo": ["2"], "Tipo": ["C"]}),
+        "estoque": pl.DataFrame({"Item": ["3COMP"], "Local - Sit": ["ALMOX - L"], "Qtde.": ["7"]}),
+    }
+    dest_dir, _ = salvar_snapshot_parquet(
+        dfs=dfs_valido,
+        nome_snapshot="snapshot_Geral",
+        snapshot_dir=tmp_path,
+        limpar_desnecessarios=False,
+    )
+
+    dfs_invalido = {
+        "ordens": pl.DataFrame({"Ordem": ["999"], "Item": ["1NOVO"], "Saldo": ["1"]}),
+        "cons": pl.DataFrame({"OP": [], "Item": [], "Consumo": [], "Tipo": []}),
+        "estoque": pl.DataFrame({"Item": ["3COMP"], "Local - Sit": ["ALMOX - L"], "Qtde.": ["9"]}),
+    }
+
+    with pytest.raises(ValueError, match="ausente ou vazia"):
+        salvar_snapshot_parquet(
+            dfs=dfs_invalido,
+            nome_snapshot="snapshot_Geral",
+            snapshot_dir=tmp_path,
+            limpar_desnecessarios=False,
+        )
+
+    assert len(pl.read_parquet(dest_dir / "ordens.parquet")) == 1
+    assert pl.read_parquet(dest_dir / "ordens.parquet")["Ordem"][0] == "101"
+    assert list(dest_dir.glob("_*.parquet.tmp")) == []
 
 
 def test_listagem_e_carregamento():
@@ -80,14 +130,10 @@ def test_motor_de_calculo():
 
 
 if __name__ == "__main__":
-    try:
-        test_sincronizacao_e_limpeza()
-        test_validacao_cache()
-        test_listagem_e_carregamento()
-        test_motor_de_calculo()
-        print("\nTODOS OS TESTES FORAM CONCLUÍDOS COM SUCESSO!")
-    except Exception as e:
-        print(f"\nFALHA NO TESTE: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        test_salvamento_atomico_e_limpeza(tmp / "t1")
+        test_preserva_snapshot_em_falha(tmp / "t2")
+    test_listagem_e_carregamento()
+    test_motor_de_calculo()
+    print("\nTODOS OS TESTES FORAM CONCLUÍDOS COM SUCESSO!")

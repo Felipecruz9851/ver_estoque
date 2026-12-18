@@ -1,8 +1,8 @@
 Pasta de snapshots locais do Ver Estoque.
 
 Origem dos snapshots:
-1. Sincronização automática/sob demanda a partir de http://366n:8001/api/snapshots
-2. Cópias manuais de diretórios 'snapshot_*/' contendo as tabelas 'ordens.parquet', 'cons.parquet' e 'estoque.parquet'.
+1. Geração autônoma e direta a partir do ERP PCP (`http://192.168.0.6`) pelo módulo `./backend/extrator.py` (executada automaticamente a cada 30 minutos pelo `./backend/atualizador.py` ou sob demanda via API/CLI).
+2. Cópias manuais de diretórios `snapshot_*/` contendo as tabelas `ordens.parquet`, `cons.parquet`, `estoque.parquet` e `apoio_compras.parquet`.
 
-A ferramenta opera exclusivamente com arquivos Parquet de forma atômica e vetorizada. Arquivos monolíticos .pkl foram descontinuados.
+A ferramenta opera exclusivamente com arquivos Parquet (compressão Zstandard) de forma atômica e vetorizada. Arquivos monolíticos `.pkl` foram descontinuados.
 O snapshot mais recente é utilizado automaticamente pelo motor de cálculo.

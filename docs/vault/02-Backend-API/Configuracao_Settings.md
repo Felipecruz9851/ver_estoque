@@ -2,17 +2,18 @@
 modulo: "settings.py"
 tipo: "backend"
 linguagem: "python"
-data_atualizacao: 2026-12-08
+data_atualizacao: 2026-12-18
 tags: [codigo, backend, python, configuracao, settings, env]
 ---
 
 # Módulo: settings.py
 
-**Responsabilidade:** Módulo centralizador de parâmetros de ambiente, caminhos de diretórios de dados e exportações, portas e hosts HTTP, credenciais da Intranet e configurações de isolamento de sessão por cookies.
+**Responsabilidade:** Módulo centralizador de parâmetros de ambiente, caminhos de diretórios de dados e exportações, catálogos de extração local do ERP, agendamento de atualização automática (30 min), portas e hosts HTTP, credenciais da Intranet e configurações de isolamento de sessão por cookies.
 
 ## Principais Funções / Métodos
-* Constantes de Caminhos: `BACKEND_DIR`, `PROJECT_ROOT`, `DATA_DIR`, `SNAPSHOTS_DIR`, `EXPORTS_DIR`, `FRONTEND_DIST`.
-* Parâmetros de Snapshots: `SNAPSHOTS_REMOTE_URL` (`http://366n:8001/api/snapshots`), `SNAPSHOTS_AUTO_SYNC` (`True`).
+* Constantes de Caminhos: `BACKEND_DIR`, `PROJECT_ROOT`, `DATA_DIR`, `SNAPSHOTS_DIR`, `EXPORTS_DIR`, `FRONTEND_DIST`, `TEMPOS_EXTRACAO_FILE`.
+* Parâmetros de Extração Local e Snapshots: `SNAPSHOT_PADRAO_NOME` (`snapshot_Geral`), `INTRANET_BASE_URL` (`http://192.168.0.6`), `EXTRACAO_MAX_WORKERS` (`12`), `FAMILIAS_EXTRACAO` (38 famílias), `LOCAIS_EXTRACAO` (52 locais) e `obter_locais_extracao()` (união com `DIVISAO_FABRICAS.json`).
+* Parâmetros de Atualização Automática: `AUTO_REFRESH_ENABLED` (`True`), `AUTO_REFRESH_INTERVAL_SECONDS` (`1800` = 30 min), `AUTO_REFRESH_STARTUP_DELAY_SECONDS` (`5`), `AUTO_REFRESH_RUN_ON_STARTUP` (`False`).
 * Parâmetros de Servidor: `HOST` (`0.0.0.0`), `PORT` (`8687`).
 * Parâmetros de Sessão: `SESSION_COOKIE_NAME` (`ver_estoque_session`), `SESSION_COOKIE_MAX_AGE` (30 dias), `SESSION_TTL_SECONDS` (48 horas).
 * Regras de Filtragem e Negócio:
@@ -27,8 +28,10 @@ tags: [codigo, backend, python, configuracao, settings, env]
 * [[API_FastAPI_Main]]
 * [[Servico_Orquestrador_Service]]
 * [[Gerenciador_Snapshots]]
+* [[Extrator_ERP_Local]]
+* [[Atualizacao_Automatica_30min]]
 * [[Scraper_Intranet_PCP]]
 
 **➡️ Quem este módulo chama (Saída/Uso):**
 * Diretórios do sistema operacional (`./backend/data`, `./backend/data/snapshots`, `./backend/data/exports`).
-* **Bibliotecas Externas:** `os`, `pathlib`.
+* **Bibliotecas Externas:** `os`, `json`, `pathlib`.

@@ -1,7 +1,7 @@
 ---
 projeto: "Ver_estoque"
 data_criacao: 2026-10-29
-data_atualizacao: 2026-12-08
+data_atualizacao: 2026-12-18
 status: ativo
 tags: [index, arquitetura, ver-estoque, pcp, logistica, estoque]
 ---
@@ -39,14 +39,15 @@ graph TD
     subgraph Infra["04 - Infraestrutura e Dados"]
         SERVICE --> SNAP_MGR["snapshots.py<br>[[Gerenciador_Snapshots]]"]
         SNAP_MGR --> PARQUET_DIR[("Base Parquet Nativa<br>[[Snapshots_Parquet_Estoque]]")]
+        SNAP_MGR --> EXTRATOR["extrator.py<br>[[Extrator_ERP_Local]]"]
         SERVICE --> SCRAPER["scraper.py<br>[[Scraper_Intranet_PCP]]"]
         SCRAPER --> OC_CACHE[("Cache OCs Abertas (.pkl)<br>[[Cache_Ordens_Compra_OCs]]")]
     end
 
     subgraph Automacoes["05 - Automações e Integrações"]
         BAT["iniciar.bat<br>[[Script_Inicializacao_Bat]]"] -->|Inicia Servidor| API_MAIN
-        SYNC_AUTO["Sincronizador Remoto<br>[[Sincronizacao_Remota_Snapshots]]"] -->|Download Atômico| SNAP_MGR
-        EXT_REMOTE["Servidor Remoto 366n<br>(http://366n:8001/api/snapshots)"] -.->|Sync Parquet Granular| SYNC_AUTO
+        AUTO_30M["atualizador.py (30 min)<br>[[Atualizacao_Automatica_30min]]"] -->|Dispara Ciclo| SERVICE
+        EXTRATOR -->|Coleta Paralela HTTPX| INTRANET
         FERIADOS_CLI["feriados.py CLI<br>[[Coleta_Feriados_PCP]]"] -->|Extrai Feriados| FERIADOS
         INTRANET["Intranet PCP / Compras<br>(192.168.0.6)"] -.->|Scraping| SCRAPER
     end
@@ -72,7 +73,8 @@ graph TD
 * [[02-Backend-API/API_FastAPI_Main|API_FastAPI_Main]]: Aplicação FastAPI, rotas RPC/REST, middleware de cookies e arquivos estáticos.
 * [[02-Backend-API/Servico_Orquestrador_Service|Servico_Orquestrador_Service]]: Orquestrador de cálculos, fila de estoque, enriquecimento com OPs/OCs e resumo de pedidos.
 * [[02-Backend-API/Scraper_Intranet_PCP|Scraper_Intranet_PCP]]: Cliente HTTP com autenticação em `/home/login/`, leitor de saldos, estruturas JSON e OCs abertas.
-* [[02-Backend-API/Gerenciador_Snapshots|Gerenciador_Snapshots]]: Carga seletiva, desempacotamento Parquet e download streaming de snapshots.
+* [[02-Backend-API/Extrator_ERP_Local|Extrator_ERP_Local]]: Extrator paralelo assíncrono (`httpx` + `lxml` + `Polars`) das 4 tabelas do ERP (`ordens`, `cons`, `estoque`, `apoio_compras`).
+* [[02-Backend-API/Gerenciador_Snapshots|Gerenciador_Snapshots]]: Geração local, escrita atômica em 2 fases e carga seletiva de snapshots Parquet.
 * [[02-Backend-API/Configuracao_Settings|Configuracao_Settings]]: Resolução de diretórios, portas, TTL de sessão e variáveis de ambiente.
 
 ### 03 - Domínio e Cálculos
@@ -93,7 +95,8 @@ graph TD
 
 ### 05 - Automações
 * [[05-Automacoes/Script_Inicializacao_Bat|Script_Inicializacao_Bat]]: Script `iniciar.bat` para detecção de ambientes virtuais e inicialização do servidor Uvicorn.
-* [[05-Automacoes/Sincronizacao_Remota_Snapshots|Sincronizacao_Remota_Snapshots]]: Sincronizador automático e sob demanda de snapshots a partir de `http://366n:8001/api/snapshots`.
+* [[05-Automacoes/Atualizacao_Automatica_30min|Atualizacao_Automatica_30min]]: Agendador automático em background (30 min) para extração completa do ERP e recarga integral de caches, OCs e Tecidos CST.
+* [[05-Automacoes/Sincronizacao_Remota_Snapshots|Sincronizacao_Remota_Snapshots]]: Nota histórica do sincronizador remoto descontinuado (`366n:8001`).
 * [[05-Automacoes/Coleta_Feriados_PCP|Coleta_Feriados_PCP]]: Raspador assíncrono em lote para extração do calendário fabril da Intranet.
 
 ### Histórico e Logbook

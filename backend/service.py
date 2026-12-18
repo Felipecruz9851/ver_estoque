@@ -21,8 +21,9 @@ import polars as pl
 
 if __package__:
     from . import comportamento_fabricas, manutencao_ordens, prazos_producao, scraper, settings
+    from .atualizador import AtualizadorAutomatico
     from .calculo import calc_data, filtrar_estoque_valido, parse_numero_br_series, sanitizar_dataframe
-    from .snapshots import carregar_snapshot, data_snapshot, obter_metadados_snapshot, sincronizar_snapshots_remotos
+    from .snapshots import carregar_snapshot, data_snapshot, gerar_snapshot_local, listar_snapshots, obter_metadados_snapshot
 else:
     import sys
     from pathlib import Path
@@ -35,8 +36,9 @@ else:
     import prazos_producao
     import scraper
     import settings
+    from atualizador import AtualizadorAutomatico
     from calculo import calc_data, filtrar_estoque_valido, parse_numero_br_series, sanitizar_dataframe
-    from snapshots import carregar_snapshot, data_snapshot, obter_metadados_snapshot, sincronizar_snapshots_remotos
+    from snapshots import carregar_snapshot, data_snapshot, gerar_snapshot_local, listar_snapshots, obter_metadados_snapshot
 
 # Cache em memória do snapshot base (imutável após carga)
 _cache_cons: Optional[pd.DataFrame] = None
@@ -784,38 +786,31 @@ def buscar_info_tecido_cst(
     return None
 
 
-def sincronizar_base_snapshots(forcar: bool = False) -> Dict[str, Any]:
-    """Sincroniza snapshots a partir da API remota (366n:8001) e recarrega o cache em memória."""
-    res = sincronizar_snapshots_remotos(forcar=forcar)
-    if res.get("baixados") or forcar:
-        gerar_dataframe_cons(forcar_oc=True, sincronizar_snapshot=False)
-    return res
+def sincronizar_base_snapshots(forcar: bool = False, background: bool = False) -> Dict[str, Any]:
+    """Gera o snapshot localmente a partir do ERP PCP e recarrega todos os dados e caches em memória."""
+    return disparar_atualizacao_completa(
+        origem="sincronizar_snapshots",
+        background=background,
+    )
 
 
 def gerar_dataframe_cons(
     salvar_excel: bool = False,
     forcar_oc: bool = False,
     sincronizar_snapshot: bool = False,
+    extrair_erp: bool = False,
 ) -> pd.DataFrame:
     """
-    Gera o DataFrame 'cons' completo através de calc_data(dfs) sobre o snapshot mais recente,
+    Gera o DataFrame 'cons' completo através de `calc_data(dfs)` sobre o snapshot local mais recente,
     SEM filtros restritivos (preserva Tipo 'C', 'P', 'T', 'F' e todas as datas de entrega).
-    Quando sincronizar_snapshot=True (ou settings.SNAPSHOTS_AUTO_SYNC), consulta e atualiza
-    snapshots remotos via http://366n:8001/api/snapshots.
-    Quando forcar_oc=True (ou quando chegar snapshot novo / cache OC expirar ou for legado),
-    atualiza também a base de OCs abertas diretamente na Intranet.
+    Quando `extrair_erp=True`, executa antes a extração local no ERP PCP gerando novo snapshot Parquet.
+    Quando `forcar_oc=True` (ou quando chegar snapshot novo / cache OC expirar ou for legado),
+    atualiza também a base de OCs abertas e Tecidos CST diretamente na Intranet.
     """
-    baixou_snapshot = False
-    if sincronizar_snapshot or settings.SNAPSHOTS_AUTO_SYNC:
-        try:
-            res_sync = sincronizar_snapshots_remotos(forcar=False)
-            if res_sync.get("baixados"):
-                baixou_snapshot = True
-                print(
-                    f"[{datetime.now().strftime('%H:%M:%S')}] Novos snapshots baixados do servidor remoto: {res_sync['baixados']}"
-                )
-        except Exception as e_sync:
-            print(f"[SNAPSHOT] Aviso: Falha não impeditiva ao sincronizar com servidor remoto: {e_sync}")
+    gerou_novo_snapshot = False
+    if extrair_erp:
+        gerar_snapshot_local()
+        gerou_novo_snapshot = True
 
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Carregando snapshot...")
     dfs, caminho = carregar_snapshot()
@@ -826,7 +821,12 @@ def gerar_dataframe_cons(
         default=0.0,
     )
     df_consumo = None
-    if not sincronizar_snapshot and cache_pqt.exists() and cache_pqt.stat().st_mtime >= source_mtime:
+    if (
+        not sincronizar_snapshot
+        and not gerou_novo_snapshot
+        and cache_pqt.exists()
+        and cache_pqt.stat().st_mtime >= source_mtime
+    ):
         _meta_valido = False
         if cache_meta.exists():
             try:
@@ -930,7 +930,7 @@ def gerar_dataframe_cons(
         df_consumo.to_excel(dest_excel, index=False)
 
     global _cache_cons, _cache_raw_dfs, _cache_timestamp, _cache_data_calculo, _cache_snapshot_nome, _cache_data_snapshot, _cache_data_oc, _enriquecimento, _cache_familias_3, _cache_locais_componentes_p
-    forcar_oc_efetivo = bool(forcar_oc or baixou_snapshot)
+    forcar_oc_efetivo = bool(forcar_oc or gerou_novo_snapshot)
     if not forcar_oc_efetivo:
         try:
             if scraper.cache_oc_expirado(referencia_mtime=source_mtime):
@@ -1023,6 +1023,111 @@ def aquecer_cache_inicial() -> None:
         )
     except Exception as exc:
         print(f"[Warmup] Aviso ao aquecer cache inicial: {exc}")
+
+
+def executar_atualizacao_completa(
+    forcar_oc: bool = True,
+    aquecer_fila: bool = True,
+    usuario: Optional[str] = None,
+    senha: Optional[str] = None,
+    origem: str = "manual",
+) -> Dict[str, Any]:
+    """
+    Executa o ciclo completo de atualização autônoma do Ver Estoque:
+      1. Extrai dados frescos do ERP PCP e grava o snapshot Parquet atomicamente (fora do lock de leitura).
+      2. Recarrega o snapshot, recalcula `calc_data`, atualiza OCs abertas e Tecidos CST e invalida todos os caches.
+      3. Pré-aquece a fila MRP padrão e listas auxiliares para resposta imediata na interface.
+    """
+    inicio = time.perf_counter()
+
+    # Passo 1: Extração pesada fora de `_cons_load_lock` para zero downtime nas leituras ativas
+    res_snap = gerar_snapshot_local(usuario=usuario, senha=senha)
+
+    # Passo 2: Troca atômica de caches em memória e recálculo
+    with _cons_load_lock:
+        df_cons = gerar_dataframe_cons(
+            forcar_oc=forcar_oc,
+            sincronizar_snapshot=True,
+            extrair_erp=False,
+        )
+
+    # Passo 3: Pré-aquecimento dos caches de consulta
+    if aquecer_fila:
+        _obter_fila_calculada(
+            baixa_filtro="TODOS",
+            tipo_filtro="TODOS",
+            session_id="default",
+        )
+        obter_familias_componentes_3()
+        obter_locais_componentes_p()
+
+    duracao_total = round(time.perf_counter() - inicio, 2)
+    info = obter_info_carregamento()
+    return {
+        "sucesso": True,
+        "origem": origem,
+        "snapshot": info.get("snapshot") or res_snap.get("snapshot_nome"),
+        "data_snapshot": info.get("data_carga") or res_snap.get("data_snapshot"),
+        "data_carregamento": info.get("data_carregamento"),
+        "data_oc": info.get("data_oc"),
+        "total_linhas_cons": int(len(df_cons)),
+        "tabelas": res_snap.get("tabelas", {}),
+        "duracao_extracao_seg": res_snap.get("duracao_extracao_seg"),
+        "duracao_total_seg": duracao_total,
+        "mensagem": (
+            f"Extração local ({res_snap.get('snapshot_nome')}) e recarga completa "
+            f"concluídas em {duracao_total:.2f}s."
+        ),
+    }
+
+
+_atualizador_lock = threading.Lock()
+_atualizador_automatico: Optional[AtualizadorAutomatico] = None
+
+
+def obter_atualizador() -> AtualizadorAutomatico:
+    """Retorna a instância singleton de `AtualizadorAutomatico` vinculada ao `service`."""
+    global _atualizador_automatico
+    with _atualizador_lock:
+        if _atualizador_automatico is None:
+            _atualizador_automatico = AtualizadorAutomatico(
+                executar_ciclo_fn=executar_atualizacao_completa,
+                obter_info_carregamento_fn=obter_info_carregamento,
+            )
+        return _atualizador_automatico
+
+
+def iniciar_atualizacao_automatica() -> bool:
+    """Inicia a rotina automática em background (padrão a cada 30 minutos)."""
+    return obter_atualizador().iniciar()
+
+
+def parar_atualizacao_automatica() -> None:
+    """Encerra de forma limpa a rotina automática em background."""
+    with _atualizador_lock:
+        inst = _atualizador_automatico
+    if inst is not None:
+        inst.parar()
+
+
+def obter_status_atualizacao() -> Dict[str, Any]:
+    """Retorna o status e telemetria da atualização automática."""
+    return obter_atualizador().obter_status()
+
+
+def disparar_atualizacao_completa(
+    origem: str = "manual",
+    background: bool = True,
+    usuario: Optional[str] = None,
+    senha: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Dispara extração local do ERP + recarga completa (síncrona ou em background)."""
+    return obter_atualizador().executar_agora(
+        origem=origem,
+        background=background,
+        usuario=usuario,
+        senha=senha,
+    )
 
 
 def obter_pedidos_existentes_na_tabela() -> Set[str]:
